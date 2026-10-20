@@ -2041,6 +2041,8 @@ const T = {
   allTribesSub:      { pt:"Baseado no Sefer Yetzirah, Arizal e tradição judaica", en:"Based on Sefer Yetzirah, Arizal and Jewish tradition", es:"Basado en el Sefer Yetzirah, Arizal y la tradición judía", fr:"Basé sur le Sefer Yetzirah, l'Arizal et la tradition juive", de:"Basierend auf Sefer Yetzirah, Arizal und jüdischer Tradition", he:"מְבֻסָּס עַל סֵפֶר יְצִירָה, הָאֲרִ״י וְהַמָּסֹרֶת הַיְּהוּדִית", ru:"На основе Сефер Йецира, Аризаля и еврейской традиции" },
   giftsLabel:        { pt:"✨ DONS", en:"✨ GIFTS", es:"✨ DONES", fr:"✨ DONS", de:"✨ GABEN", he:"✨ מַתָּנוֹת", ru:"✨ Дары" },
   challengeLabel:    { pt:"⚔️ DESAFIO", en:"⚔️ CHALLENGE", es:"⚔️ DESAFÍO", fr:"⚔️ DÉFI", de:"⚔️ HERAUSFORDERUNG", he:"⚔️ אֶתְגָּר", ru:"⚔️ Вызов" },
+  hoshenRow:         { pt:"Fileira {n}", en:"Row {n}", es:"Fila {n}", fr:"Rangée {n}", de:"Reihe {n}", he:"טוּר {n}", ru:"Ряд {n}" },
+  hoshenPos:         { pt:"Pedra {n}", en:"Stone {n}", es:"Piedra {n}", fr:"Pierre {n}", de:"Stein {n}", he:"אֶבֶן {n}", ru:"Камень {n}" },
   hoshenStone:       { pt:"PEDRA DO HOSHEN (PEITORAL DO SUMO SACERDOTE)", en:"HOSHEN STONE (HIGH PRIEST'S BREASTPLATE)", es:"PIEDRA DEL HOSHEN (PECTORAL DEL SUMO SACERDOTE)", fr:"PIERRE DU HOSHEN (PECTORAL DU GRAND PRÊTRE)", de:"HOSHEN-STEIN (BRUSTSCHILD DES HOHENPRIESTERS)", he:"אֶבֶן הַחֹשֶׁן", ru:"Камень хошена (нагрудник первосвященника)" },
   jacobsBlessing:    { pt:"📜 BÊNÇÃO DE YAAKOV", en:"📜 JACOB'S BLESSING", es:"📜 BENDICIÓN DE YAAKOV", fr:"📜 BÉNÉDICTION DE YAAKOV", de:"📜 JAAKOBS SEGEN", he:"📜 בִּרְכַּת יַעֲקֹב", ru:"📜 Благословение Иакова" },
   monthOf:           { pt:"Mês de {month}", en:"Month of {month}", es:"Mes de {month}", fr:"Mois de {month}", de:"Monat {month}", he:"חֹדֶשׁ {month}", ru:"Месяц {month}" },
@@ -4141,6 +4143,32 @@ function NotificationManager({ lang = "pt", notifPrefs }) {
 
 // ─── MAIN APP ─────────────────────────────────────────────────────────────────
 
+// ─── AS 12 PEDRAS DO HOSHEN (Êxodo 28:17-20; 39:10-13) ──────────────────────────
+// 4 fileiras de 3 pedras, na ordem da Torá. Cada pedra tinha gravado o nome de uma tribo
+// "segundo os seus nascimentos" (Êx 28:10, 21) — Rashi (Êx 28:21) atribui as pedras às
+// tribos na ordem de nascimento dos filhos de Yaakov. (Tradições sefaradita/Arizal
+// distribuem algumas pedras de outra forma.) Nomes: ARA / KJV / RVR60 / LSG / Luther / Sinodal.
+const STONES = {
+  1:  { row:1, he:"אֹדֶם",   pt:"Sárdio",     en:"Sardius",    es:"Cornerina", fr:"Sardoine",   de:"Sarder",   ru:"Рубин" },
+  2:  { row:1, he:"פִּטְדָה", pt:"Topázio",    en:"Topaz",      es:"Topacio",   fr:"Topaze",     de:"Topas",    ru:"Топаз" },
+  3:  { row:1, he:"בָּרֶקֶת", pt:"Carbúnculo", en:"Carbuncle",  es:"Esmeralda", fr:"Émeraude",   de:"Smaragd",  ru:"Изумруд" },
+  4:  { row:2, he:"נֹפֶךְ",   pt:"Esmeralda",  en:"Emerald",    es:"Rubí",      fr:"Escarboucle",de:"Rubin",    ru:"Карбункул" },
+  5:  { row:2, he:"סַפִּיר",  pt:"Safira",     en:"Sapphire",   es:"Zafiro",    fr:"Saphir",     de:"Saphir",   ru:"Сапфир" },
+  6:  { row:2, he:"יַהֲלֹם",  pt:"Diamante",   en:"Diamond",    es:"Diamante",  fr:"Diamant",    de:"Demant",   ru:"Алмаз" },
+  7:  { row:3, he:"לֶשֶׁם",   pt:"Jacinto",    en:"Ligure",     es:"Jacinto",   fr:"Opale",      de:"Lynkurer", ru:"Яхонт" },
+  8:  { row:3, he:"שְׁבוֹ",   pt:"Ágata",      en:"Agate",      es:"Ágata",     fr:"Agate",      de:"Achat",    ru:"Агат" },
+  9:  { row:3, he:"אַחְלָמָה", pt:"Ametista",   en:"Amethyst",   es:"Amatista",  fr:"Améthyste",  de:"Amethyst", ru:"Аметист" },
+  10: { row:4, he:"תַּרְשִׁישׁ",pt:"Berilo",     en:"Beryl",      es:"Berilo",    fr:"Chrysolithe",de:"Türkis",   ru:"Хризолит" },
+  11: { row:4, he:"שֹׁהַם",   pt:"Ônix",       en:"Onyx",       es:"Ónice",     fr:"Onyx",       de:"Onyx",     ru:"Оникс" },
+  12: { row:4, he:"יָשְׁפֵה",  pt:"Jaspe",      en:"Jasper",     es:"Jaspe",     fr:"Jaspe",      de:"Jaspis",   ru:"Яспис" },
+};
+function stoneName(tr, lang = "pt") {
+  const st = STONES[tr?.stonePos];
+  if (!st) return tr?.stone || "—";
+  if (lang === "he") return st.he;
+  return st[lang] || st.pt;
+}
+
 // ─── DADOS DAS 12 TRIBOS ─────────────────────────────────────────────────────
 // Correspondência: mês hebraico → tribo (Sefer Yetzirah / tradição judaica)
 // Fontes: Arizal, Chabad, Sefer Yetzirah
@@ -4148,8 +4176,8 @@ const TRIBES = [
   {
     monthId: 1, monthName: "Nissan",
     tribe: "Yehudá", heb: "יְהוּדָה", eng: "Judah",
-    symbol: "🦁", mazal: "Áries ♈", stone: "Rubi",
-    stoneHeb: "אֹדֶם", color: "#dc2626",
+    symbol: "🦁", mazal: "Áries ♈", stonePos: 4, stone: "Esmeralda",
+    stoneHeb: "נֹפֶךְ", color: "#dc2626",
     blessing: { pt:"Judá é um leãozinho… O cetro não se apartará de Judá. (Gn 49:9-10)", en:"Judah is a lion's whelp… The scepter shall not depart from Judah. (Gen 49:9-10)", es:"Judá es un cachorro de león… El cetro no se apartará de Judá. (Gn 49:9-10)", fr:"Juda est un jeune lion… Le sceptre ne s'éloignera point de Juda. (Gn 49:9-10)", de:"Juda ist ein junger Löwe… Es wird das Zepter von Juda nicht entwendet werden. (1. Mose 49:9-10)", he:"גּוּר אַרְיֵה יְהוּדָה… לֹא יָסוּר שֵׁבֶט מִיהוּדָה. (בְּרֵאשִׁית מט:ט-י)", ru:"Иуда молодой лев… не отойдёт скипетр от Иуды. (Быт 49:9-10)" },
     desc: { pt:"A tribo dos reis e líderes. Yehudá marchava à frente de Israel, sendo a tribo do rei Davi e de Yeshua HaMashiach.", en:"The tribe of kings and leaders. Yehudah marched at the front of Israel, being the tribe of King David and Yeshua HaMashiach.", es:"La tribu de los reyes y líderes. Yehudá marchaba al frente de Israel, siendo la tribu del rey David y de Yeshúa HaMashíaj.", fr:"La tribu des rois et des dirigeants. Yehuda marchait à l'avant d'Israël, étant la tribu du roi David et de Yeshua HaMashiach.", de:"Der Stamm der Könige und Führer. Jehuda marschierte an der Spitze Israels, der Stamm von König David und Jeschua HaMaschiach.", he:"שֵׁבֶט הַמְּלָכִים וְהַמַּנְהִיגִים. יְהוּדָה צָעַד בְּרֹאשׁ יִשְׂרָאֵל, שֵׁבֶט דָּוִד הַמֶּלֶךְ וְיֵשׁוּעַ הַמָּשִׁיחַ.", ru:"Колено царей и вождей. Иуда шёл во главе Израиля, колено царя Давида и Йешуа ха-Машиаха." },
     qualities: {
@@ -4167,8 +4195,8 @@ const TRIBES = [
   {
     monthId: 2, monthName: "Iyar",
     tribe: "Yissachar", heb: "יִשָּׂשכָר", eng: "Issachar",
-    symbol: "🐂", mazal: "Touro ♉", stone: "Topázio",
-    stoneHeb: "פִּטְדָה", color: "#d97706",
+    symbol: "🐂", mazal: "Touro ♉", stonePos: 9, stone: "Ametista",
+    stoneHeb: "אַחְלָמָה", color: "#d97706",
     blessing: { pt:"Yissachar é um jumento forte, deitado entre as alforjas. (Gn 49:14)", en:"Issachar is a strong donkey, lying down between the sheepfolds. (Gen 49:14)", es:"Isacar es un asno fuerte que se recuesta entre los apriscos. (Gn 49:14)", fr:"Issacar est un âne robuste, couché entre les enclos. (Gn 49:14)", de:"Issachar ist ein knochiger Esel, der zwischen den Hürden liegt. (1. Mose 49:14)", he:"יִשָּׂשכָר חֲמֹר גָּרֶם רֹבֵץ בֵּין הַמִּשְׁפְּתָיִם. (בְּרֵאשִׁית מט:יד)", ru:"Иссахар осёл крепкий, лежащий между протоками вод. (Быт 49:14)" },
     desc: { pt:"A tribo dos sábios e estudiosos da Torá. Especialistas em astronomia e no calendário hebraico, conheciam os tempos e as estações.", en:"The tribe of the wise and Torah scholars. Experts in astronomy and the Hebrew calendar, they knew the times and seasons.", es:"La tribu de los sabios y estudiosos de la Torá. Expertos en astronomía y en el calendario hebreo, conocían los tiempos y las estaciones.", fr:"La tribu des sages et des érudits de la Torah. Experts en astronomie et dans le calendrier hébraïque, ils connaissaient les temps et les saisons.", de:"Der Stamm der Weisen und Toragelehrten. Experten in Astronomie und im hebräischen Kalender, sie kannten die Zeiten und Jahreszeiten.", he:"שֵׁבֶט הַחֲכָמִים וְלוֹמְדֵי הַתּוֹרָה. מֻמְחִים בְּאַסְטְרוֹנוֹמְיָה וּבַלּוּחַ הָעִבְרִי, יָדְעוּ אֶת הָעִתִּים וְהַזְּמַנִּים.", ru:"Колено мудрецов и знатоков Торы. Эксперты в астрономии и еврейском календаре, они знали времена и сроки." },
     qualities: {
@@ -4186,8 +4214,8 @@ const TRIBES = [
   {
     monthId: 3, monthName: "Sivan",
     tribe: "Zevulun", heb: "זְבוּלוּן", eng: "Zebulun",
-    symbol: "⚓", mazal: "Gêmeos ♊", stone: "Esmeralda",
-    stoneHeb: "בָּרֶקֶת", color: "#16a34a",
+    symbol: "⚓", mazal: "Gêmeos ♊", stonePos: 10, stone: "Berilo",
+    stoneHeb: "תַּרְשִׁישׁ", color: "#16a34a",
     blessing: { pt:"Zevulun habitará à beira do mar, será porto de navios. (Gn 49:13)", en:"Zebulun shall dwell by the seashore; he shall become a haven for ships. (Gen 49:13)", es:"Zabulón habitará en la costa del mar; será puerto de naves. (Gn 49:13)", fr:"Zabulon habitera sur la côte des mers, il sera sur la côte des navires. (Gn 49:13)", de:"Sebulon wird an der Anfurt des Meeres wohnen und an der Anfurt der Schiffe. (1. Mose 49:13)", he:"זְבוּלֻן לְחוֹף יַמִּים יִשְׁכֹּן וְהוּא לְחוֹף אֳנִיּוֹת. (בְּרֵאשִׁית מט:יג)", ru:"Завулон при береге морском будет жить и у пристани корабельной. (Быт 49:13)" },
     desc: { pt:"A tribo dos comerciantes e navegadores. Zevulun sustentava financeiramente os estudos de Yissachar, sendo modelo de parceria entre trabalho e Torá.", en:"The tribe of merchants and sailors. Zebulun financially supported Issachar's studies, being a model of partnership between work and Torah.", es:"La tribu de los comerciantes y navegantes. Zabulón sostenía financieramente los estudios de Isacar, siendo modelo de sociedad entre trabajo y Torá.", fr:"La tribu des marchands et navigateurs. Zabulon soutenait financièrement les études d'Issacar, étant un modèle de partenariat entre travail et Torah.", de:"Der Stamm der Kaufleute und Seefahrer. Sebulon unterstützte finanziell Issachars Studien, ein Modell der Partnerschaft zwischen Arbeit und Tora.", he:"שֵׁבֶט הַסּוֹחֲרִים וְהַסַּפָּנִים. זְבוּלֻן פִּרְנֵס אֶת לִמּוּדֵי יִשָּׂשכָר, דֻּגְמָה לְשֻׁתָּפוּת בֵּין עֲבוֹדָה לְתוֹרָה.", ru:"Колено купцов и мореплавателей. Завулон финансово поддерживал учёбу Иссахара, будучи образцом партнёрства труда и Торы." },
     qualities: {
@@ -4205,7 +4233,7 @@ const TRIBES = [
   {
     monthId: 4, monthName: "Tammuz",
     tribe: "Reuven", heb: "רְאוּבֵן", eng: "Reuben",
-    symbol: "🌊", mazal: "Câncer ♋", stone: "Cornalina",
+    symbol: "🌊", mazal: "Câncer ♋", stonePos: 1, stone: "Sárdio",
     stoneHeb: "אֹדֶם", color: "#2563eb",
     blessing: { pt:"Reuven, tu és meu primogênito, minha força… (Gn 49:3)", en:"Reuben, you are my firstborn, my strength… (Gen 49:3)", es:"Rubén, tú eres mi primogénito, mi fuerza… (Gn 49:3)", fr:"Ruben, toi, mon premier-né, ma force… (Gn 49:3)", de:"Ruben, du bist mein erstgeborener Sohn, meine Kraft… (1. Mose 49:3)", he:"רְאוּבֵן בְּכֹרִי אַתָּה כֹּחִי… (בְּרֵאשִׁית מט:ג)", ru:"Рувим, первенец мой, сила моя… (Быт 49:3)" },
     desc: { pt:"O primogênito de Yaakov. Um mês de vulnerabilidade e reflexão. Tammuz foi mês de queda (bezerro de ouro), mas também de potencial de arrependimento e restauração.", en:"Yaakov's firstborn. A month of vulnerability and reflection. Tammuz was a month of downfall (golden calf), but also of potential repentance and restoration.", es:"El primogénito de Yaakov. Un mes de vulnerabilidad y reflexión. Tamuz fue mes de caída (becerro de oro), pero también de potencial arrepentimiento y restauración.", fr:"Le premier-né de Yaakov. Un mois de vulnérabilité et de réflexion. Tammouz fut un mois de chute (veau d'or), mais aussi de repentance et restauration potentielles.", de:"Jaakobs Erstgeborener. Ein Monat der Verletzlichkeit und Reflexion. Tammus war ein Monat des Falls (goldenes Kalb), aber auch möglicher Reue und Wiederherstellung.", he:"בְּכוֹר יַעֲקֹב. חֹדֶשׁ שֶׁל פְּגִיעוּת וְהִרְהוּר. תַּמּוּז הָיָה חֹדֶשׁ הַנְּפִילָה (עֵגֶל הַזָּהָב), אַךְ גַּם שֶׁל פּוֹטֶנְצְיָאל תְּשׁוּבָה.", ru:"Первенец Иакова. Месяц уязвимости и размышлений. Таммуз был месяцем падения (золотой телец), но также потенциального покаяния и восстановления." },
@@ -4224,8 +4252,8 @@ const TRIBES = [
   {
     monthId: 5, monthName: "Av",
     tribe: "Shimon", heb: "שִׁמְעוֹן", eng: "Simeon",
-    symbol: "🗡️", mazal: "Leão ♌", stone: "Esmeralda",
-    stoneHeb: "נֹפֶךְ", color: "#7c3aed",
+    symbol: "🗡️", mazal: "Leão ♌", stonePos: 2, stone: "Topázio",
+    stoneHeb: "פִּטְדָה", color: "#7c3aed",
     blessing: { pt:"Shimon e Levi são irmãos; suas espadas são instrumentos de violência. (Gn 49:5)", en:"Simeon and Levi are brothers; their swords are instruments of violence. (Gen 49:5)", es:"Simeón y Leví son hermanos; sus armas son instrumentos de violencia. (Gn 49:5)", fr:"Siméon et Lévi sont frères; leurs glaives sont des instruments de violence. (Gn 49:5)", de:"Simeon und Levi sind Brüder, ihre Schwerter sind Werkzeuge der Gewalttat. (1. Mose 49:5)", he:"שִׁמְעוֹן וְלֵוִי אַחִים כְּלֵי חָמָס מְכֵרֹתֵיהֶם. (בְּרֵאשִׁית מט:ה)", ru:"Симеон и Левий братья, орудия жестокости мечи их. (Быт 49:5)" },
     desc: { pt:"A tribo do fervor e da intensidade. Av é o mês mais difícil do calendário (destruição do Templo), mas porta a semente da maior luz. O nome Shimon vem de 'ouvir'.", en:"The tribe of fervor and intensity. Av is the hardest month of the calendar (destruction of the Temple), but carries the seed of the greatest light. The name Shimon comes from 'to hear'.", es:"La tribu del fervor y la intensidad. Av es el mes más difícil del calendario (destrucción del Templo), pero porta la semilla de la mayor luz. El nombre Shimón viene de 'oír'.", fr:"La tribu de la ferveur et de l'intensité. Av est le mois le plus difficile du calendrier (destruction du Temple), mais porte la graine de la plus grande lumière.", de:"Der Stamm der Leidenschaft und Intensität. Av ist der schwerste Monat des Kalenders (Zerstörung des Tempels), trägt aber den Samen des größten Lichts.", he:"שֵׁבֶט הַלַּהַט וְהָעֹצְמָה. אָב הוּא הַחֹדֶשׁ הַקָּשֶׁה בְּיוֹתֵר בַּלּוּחַ (חֻרְבַּן הַמִּקְדָּשׁ), אַךְ נוֹשֵׂא אֶת זֶרַע הָאוֹר הַגָּדוֹל בְּיוֹתֵר.", ru:"Колено пыла и интенсивности. Ав — самый трудный месяц календаря (разрушение Храма), но несёт семя величайшего света." },
     qualities: {
@@ -4243,8 +4271,8 @@ const TRIBES = [
   {
     monthId: 6, monthName: "Elul",
     tribe: "Gad", heb: "גָּד", eng: "Gad",
-    symbol: "⚔️", mazal: "Virgem ♍", stone: "Diamante",
-    stoneHeb: "יָהֲלֹם", color: "#0891b2",
+    symbol: "⚔️", mazal: "Virgem ♍", stonePos: 7, stone: "Jacinto",
+    stoneHeb: "לֶשֶׁם", color: "#0891b2",
     blessing: { pt:"Gad, um exército o atacará, mas ele atacará o calcanhar deles. (Gn 49:19)", en:"Gad, a troop shall press upon him, but he shall press upon their heel. (Gen 49:19)", es:"Gad, ejército lo asaltará, mas él asaltará su retaguardia. (Gn 49:19)", fr:"Gad sera assailli par des bandes armées, mais il les assaillira et les poursuivra. (Gn 49:19)", de:"Gad, Kriegsscharen werden ihn drängen, er aber wird sie in die Ferse drängen. (1. Mose 49:19)", he:"גָּד גְּדוּד יְגוּדֶנּוּ וְהוּא יָגֻד עָקֵב. (בְּרֵאשִׁית מט:יט)", ru:"Гад, толпа будет теснить его, но он оттеснит её по пятам. (Быт 49:19)" },
     desc: { pt:"A tribo dos guerreiros e dos vencedores. Elul é o mês de preparação e teshuvá (arrependimento) antes de Rosh Hashaná — o guerreiro se prepara para o julgamento.", en:"The tribe of warriors and conquerors. Elul is the month of preparation and teshuvah (repentance) before Rosh Hashanah — the warrior prepares for judgment.", es:"La tribu de los guerreros y vencedores. Elul es el mes de preparación y teshuvá (arrepentimiento) antes de Rosh Hashaná — el guerrero se prepara para el juicio.", fr:"La tribu des guerriers et des vainqueurs. Elloul est le mois de préparation et de techouva (repentance) avant Roch Hachana — le guerrier se prépare au jugement.", de:"Der Stamm der Krieger und Sieger. Elul ist der Monat der Vorbereitung und Teschuwa (Buße) vor Rosch Haschana — der Krieger bereitet sich auf das Gericht vor.", he:"שֵׁבֶט הַלּוֹחֲמִים וְהַמְּנַצְּחִים. אֱלוּל הוּא חֹדֶשׁ הַהֲכָנָה וְהַתְּשׁוּבָה לִפְנֵי רֹאשׁ הַשָּׁנָה — הַלּוֹחֵם מִתְכּוֹנֵן לַמִּשְׁפָּט.", ru:"Колено воинов и победителей. Элул — месяц подготовки и тшувы (покаяния) перед Рош ха-Шана — воин готовится к суду." },
     qualities: {
@@ -4262,7 +4290,7 @@ const TRIBES = [
   {
     monthId: 7, monthName: "Tishrei",
     tribe: "Efraim", heb: "אֶפְרַיִם", eng: "Ephraim",
-    symbol: "🌳", mazal: "Libra ♎", stone: "Ônix",
+    symbol: "🌳", mazal: "Libra ♎", stonePos: 11, stone: "Ônix",
     stoneHeb: "שֹׁהַם", color: "#059669",
     blessing: { pt:"Seu descendente se tornará uma multidão de nações. (Gn 48:19)", en:"His descendants shall become a multitude of nations. (Gen 48:19)", es:"Su descendencia llegará a ser multitud de naciones. (Gn 48:19)", fr:"Sa postérité deviendra une multitude de nations. (Gn 48:19)", de:"Sein Same wird eine Menge von Völkern werden. (1. Mose 48:19)", he:"וְזַרְעוֹ יִהְיֶה מְלֹא הַגּוֹיִם. (בְּרֵאשִׁית מח:יט)", ru:"Потомство его будет множеством народов. (Быт 48:19)" },
     desc: { pt:"Filho de Yosef, recebeu a bênção do primogênito. Tishrei é o mês mais rico em festas — Rosh Hashaná, Yom Kippur e Sukkot. Efraim representa multiplicação e renovação.", en:"Son of Yosef, he received the firstborn's blessing. Tishrei is the month richest in feasts — Rosh Hashanah, Yom Kippur and Sukkot. Ephraim represents multiplication and renewal.", es:"Hijo de Yosef, recibió la bendición del primogénito. Tishrei es el mes más rico en fiestas — Rosh Hashaná, Yom Kipur y Sucot. Efraín representa multiplicación y renovación.", fr:"Fils de Yosef, il reçut la bénédiction du premier-né. Tichri est le mois le plus riche en fêtes — Roch Hachana, Yom Kippour et Souccot. Éphraïm représente la multiplication et le renouveau.", de:"Sohn von Josef, erhielt den Erstgeburtssegen. Tischri ist der festreichste Monat — Rosch Haschana, Jom Kippur und Sukkot. Ephraim steht für Vermehrung und Erneuerung.", he:"בְּנוֹ שֶׁל יוֹסֵף, קִבֵּל אֶת בִּרְכַּת הַבְּכוֹרָה. תִּשְׁרֵי הוּא הַחֹדֶשׁ הֶעָשִׁיר בְּיוֹתֵר בְּמוֹעֲדִים — רֹאשׁ הַשָּׁנָה, יוֹם כִּפּוּר וְסֻכּוֹת.", ru:"Сын Иосифа, получил благословение первенца. Тишрей — месяц, богатейший праздниками — Рош ха-Шана, Йом Кипур и Суккот. Ефрем представляет умножение и обновление." },
@@ -4281,8 +4309,8 @@ const TRIBES = [
   {
     monthId: 8, monthName: "Cheshvan",
     tribe: "Menashe", heb: "מְנַשֶּׁה", eng: "Manasseh",
-    symbol: "💧", mazal: "Escorpião ♏", stone: "Ágata",
-    stoneHeb: "שְׁבוֹ", color: "#1d4ed8",
+    symbol: "💧", mazal: "Escorpião ♏", stonePos: 11, stone: "Ônix",
+    stoneHeb: "שֹׁהַם", color: "#1d4ed8",
     blessing: { pt:"Que Deus te faça como Efraim e Menashe. (Gn 48:20)", en:"May God make you as Ephraim and Manasseh. (Gen 48:20)", es:"Que Dios te haga como a Efraín y a Manasés. (Gn 48:20)", fr:"Que Dieu te rende semblable à Éphraïm et à Manassé. (Gn 48:20)", de:"Gott setze dich wie Ephraim und Manasse. (1. Mose 48:20)", he:"יְשִׂמְךָ אֱלֹהִים כְּאֶפְרַיִם וְכִמְנַשֶּׁה. (בְּרֵאשִׁית מח:כ)", ru:"Бог да сотворит тебе, как Ефрему и Манассии. (Быт 48:20)" },
     desc: { pt:"O primogênito de Yosef. Cheshvan é o único mês sem festas — um mês de introspecção profunda e trabalho silencioso. Menashe representa esquecer o sofrimento passado e seguir em frente.", en:"Yosef's firstborn. Cheshvan is the only month without feasts — a month of deep introspection and quiet work. Manasseh represents forgetting past suffering and moving forward.", es:"El primogénito de Yosef. Cheshvan es el único mes sin fiestas — un mes de introspección profunda y trabajo silencioso. Manasés representa olvidar el sufrimiento pasado y seguir adelante.", fr:"Le premier-né de Yosef. Hesvan est le seul mois sans fêtes — un mois d'introspection profonde et de travail silencieux. Manassé représente l'oubli des souffrances passées.", de:"Josefs Erstgeborener. Cheschwan ist der einzige Monat ohne Feste — ein Monat tiefer Selbstreflexion und stiller Arbeit. Manasse steht für das Vergessen vergangenen Leids.", he:"בְּכוֹר יוֹסֵף. חֶשְׁוָן הוּא הַחֹדֶשׁ הַיָּחִיד לְלֹא מוֹעֲדִים — חֹדֶשׁ שֶׁל הִתְבּוֹנְנוּת עֲמֻקָּה וַעֲבוֹדָה שְׁקֵטָה.", ru:"Первенец Иосифа. Хешван — единственный месяц без праздников — месяц глубокой самоанализа и тихой работы. Манассия представляет забвение прошлых страданий." },
     qualities: {
@@ -4300,8 +4328,8 @@ const TRIBES = [
   {
     monthId: 9, monthName: "Kislev",
     tribe: "Binyamin", heb: "בִּנְיָמִן", eng: "Benjamin",
-    symbol: "🐺", mazal: "Sagitário ♐", stone: "Ametista",
-    stoneHeb: "אַחְלָמָה", color: "#7c3aed",
+    symbol: "🐺", mazal: "Sagitário ♐", stonePos: 12, stone: "Jaspe",
+    stoneHeb: "יָשְׁפֵה", color: "#7c3aed",
     blessing: { pt:"Binyamin é um lobo que devora; de manhã consome a presa. (Gn 49:27)", en:"Benjamin is a ravenous wolf; in the morning he shall devour the prey. (Gen 49:27)", es:"Benjamín es lobo arrebatador; a la mañana comerá la presa. (Gn 49:27)", fr:"Benjamin est un loup qui déchire; le matin, il dévore la proie. (Gn 49:27)", de:"Benjamin ist ein reißender Wolf; am Morgen wird er Raub fressen. (1. Mose 49:27)", he:"בִּנְיָמִין זְאֵב יִטְרָף בַּבֹּקֶר יֹאכַל עַד. (בְּרֵאשִׁית מט:כז)", ru:"Вениамин, хищный волк, утром будет есть ловитву. (Быт 49:27)" },
     desc: { pt:"O filho amado de Yaakov e Raquel. Kislev é o mês de Chanukah — a festa da luz e da dedicação. Binyamin era o único filho nascido em Eretz Israel, representando santidade e intimidade com o sagrado.", en:"The beloved son of Yaakov and Rachel. Kislev is the month of Chanukah — the feast of light and dedication. Benjamin was the only son born in Eretz Israel, representing holiness and intimacy with the sacred.", es:"El hijo amado de Yaakov y Raquel. Kislev es el mes de Janucá — la fiesta de la luz y la dedicación. Benjamín fue el único hijo nacido en Eretz Israel, representando santidad e intimidad con lo sagrado.", fr:"Le fils bien-aimé de Yaakov et Rachel. Kislev est le mois de Hanoucca — la fête de la lumière et de la dédicace. Benjamin était le seul fils né en Eretz Israël, représentant la sainteté.", de:"Der geliebte Sohn von Jaakob und Rachel. Kislev ist der Monat von Chanukka — das Lichter- und Weihefest. Benjamin war der einzige in Eretz Israel geborene Sohn, ein Symbol der Heiligkeit.", he:"הַבֵּן הָאָהוּב שֶׁל יַעֲקֹב וְרָחֵל. כִּסְלֵו הוּא חֹדֶשׁ הַחֲנֻכָּה — חַג הָאוֹר וְהַחֲנֻכָּה. בִּנְיָמִין הָיָה הַבֵּן הַיָּחִיד שֶׁנּוֹלַד בְּאֶרֶץ יִשְׂרָאֵל.", ru:"Любимый сын Иакова и Рахили. Кислев — месяц Хануки — праздника света и посвящения. Вениамин был единственным сыном, рождённым в Эрец Исраэль." },
     qualities: {
@@ -4319,8 +4347,8 @@ const TRIBES = [
   {
     monthId: 10, monthName: "Tevet",
     tribe: "Dan", heb: "דָּן", eng: "Dan",
-    symbol: "🐍", mazal: "Capricórnio ♑", stone: "Berilo",
-    stoneHeb: "תַּרְשִׁישׁ", color: "#374151",
+    symbol: "🐍", mazal: "Capricórnio ♑", stonePos: 5, stone: "Safira",
+    stoneHeb: "סַפִּיר", color: "#374151",
     blessing: { pt:"Dã julgará seu povo como uma das tribos de Israel. (Gn 49:16)", en:"Dan shall judge his people as one of the tribes of Israel. (Gen 49:16)", es:"Dan juzgará a su pueblo como una de las tribus de Israel. (Gn 49:16)", fr:"Dan jugera son peuple, comme l'une des tribus d'Israël. (Gn 49:16)", de:"Dan wird sein Volk richten als eine der Stämme Israels. (1. Mose 49:16)", he:"דָּן יָדִין עַמּוֹ כְּאַחַד שִׁבְטֵי יִשְׂרָאֵל. (בְּרֵאשִׁית מט:טז)", ru:"Дан будет судить народ свой, как одно из колен Израиля. (Быт 49:16)" },
     desc: { pt:"A tribo dos juízes e do discernimento. Tevet é um mês sombrio (jejum do 10 de Tevet), mas Dan representa a capacidade de distinguir o bem do mal e fazer justiça.", en:"The tribe of judges and discernment. Tevet is a somber month (fast of the 10th of Tevet), but Dan represents the ability to distinguish good from evil and administer justice.", es:"La tribu de los jueces y el discernimiento. Tevet es un mes sombrío (ayuno del 10 de Tevet), pero Dan representa la capacidad de distinguir el bien del mal y hacer justicia.", fr:"La tribu des juges et du discernement. Tevet est un mois sombre (jeûne du 10 Tevet), mais Dan représente la capacité de distinguer le bien du mal et de rendre justice.", de:"Der Stamm der Richter und der Unterscheidung. Tevet ist ein düsterer Monat (Fasten am 10. Tevet), aber Dan steht für die Fähigkeit, Gut und Böse zu unterscheiden.", he:"שֵׁבֶט הַשּׁוֹפְטִים וְהַהֲבָנָה. טֵבֵת הוּא חֹדֶשׁ קוֹדֵר (צוֹם עֲשָׂרָה בְּטֵבֵת), אַךְ דָּן מְיַצֵּג אֶת הַיְּכֹלֶת לְהַבְחִין בֵּין טוֹב לְרַע.", ru:"Колено судей и различения. Тевет — мрачный месяц (пост 10 Тевета), но Дан представляет способность отличать добро от зла и творить правосудие." },
     qualities: {
@@ -4338,8 +4366,8 @@ const TRIBES = [
   {
     monthId: 11, monthName: "Shevat",
     tribe: "Asher", heb: "אָשֵׁר", eng: "Asher",
-    symbol: "🌿", mazal: "Aquário ♒", stone: "Berilo",
-    stoneHeb: "שֹׁהַם", color: "#65a30d",
+    symbol: "🌿", mazal: "Aquário ♒", stonePos: 8, stone: "Ágata",
+    stoneHeb: "שְׁבוֹ", color: "#65a30d",
     blessing: { pt:"De Asher virá pão excelente; ele produzirá delícias reais. (Gn 49:20)", en:"Bread from Asher shall be rich, and he shall yield royal dainties. (Gen 49:20)", es:"El pan de Aser será substancioso, y él dará deleites reales. (Gn 49:20)", fr:"Aser produit une nourriture excellente; il fournira les mets délicats des rois. (Gn 49:20)", de:"Von Asser kommt fettes Brot, und er wird königliche Leckerbissen liefern. (1. Mose 49:20)", he:"מֵאָשֵׁר שְׁמֵנָה לַחְמוֹ וְהוּא יִתֵּן מַעֲדַנֵּי מֶלֶךְ. (בְּרֵאשִׁית מט:כ)", ru:"Для Асира — хлеб его тучен, и он будет доставлять царские яства. (Быт 49:20)" },
     desc: { pt:"A tribo da abundância e das bênçãos materiais. Shevat é o Ano Novo das Árvores (Tu BiShvat) — tempo de renovação e gratidão pelos frutos da terra. Asher representa alegria e contentamento.", en:"The tribe of abundance and material blessings. Shevat is the New Year of Trees (Tu BiShvat) — a time of renewal and gratitude for the fruits of the earth. Asher represents joy and contentment.", es:"La tribu de la abundancia y las bendiciones materiales. Shevat es el Año Nuevo de los Árboles (Tu BiShvat) — tiempo de renovación y gratitud por los frutos de la tierra.", fr:"La tribu de l'abondance et des bénédictions matérielles. Shevat est le Nouvel An des Arbres (Tou BiShvat) — temps de renouveau et de gratitude pour les fruits de la terre.", de:"Der Stamm des Überflusses und materieller Segnungen. Schwat ist das Neujahr der Bäume (Tu BiSchwat) — Zeit der Erneuerung und Dankbarkeit für die Früchte der Erde.", he:"שֵׁבֶט הַשֶּׁפַע וְהַבְּרָכוֹת הַגַּשְׁמִיּוֹת. שְׁבָט הוּא רֹאשׁ הַשָּׁנָה לָאִילָנוֹת (טוּ בִּשְׁבָט) — זְמַן הִתְחַדְּשׁוּת וְהַכָּרַת תּוֹדָה.", ru:"Колено изобилия и материальных благословений. Шват — Новый год деревьев (Ту би-Шват) — время обновления и благодарности за плоды земли." },
     qualities: {
@@ -4357,8 +4385,8 @@ const TRIBES = [
   {
     monthId: 12, monthName: "Adar",
     tribe: "Naftali", heb: "נַפְתָּלִי", eng: "Naphtali",
-    symbol: "🦌", mazal: "Peixes ♓", stone: "Ametista",
-    stoneHeb: "אַחְלָמָה", color: "#0284c7",
+    symbol: "🦌", mazal: "Peixes ♓", stonePos: 6, stone: "Diamante",
+    stoneHeb: "יַהֲלֹם", color: "#0284c7",
     blessing: { pt:"Naftali é uma gazela solta, que pronuncia belas palavras. (Gn 49:21)", en:"Naphtali is a doe let loose, giving beautiful words. (Gen 49:21)", es:"Neftalí es una cierva suelta, que pronuncia dichos hermosos. (Gn 49:21)", fr:"Nephtali est une biche en liberté; il profère de belles paroles. (Gn 49:21)", de:"Naphtali ist eine losgelassene Hirschkuh, die schöne Worte spricht. (1. Mose 49:21)", he:"נַפְתָּלִי אַיָּלָה שְׁלֻחָה הַנֹּתֵן אִמְרֵי שָׁפֶר. (בְּרֵאשִׁית מט:כא)", ru:"Неффалим — серна стройная; он говорит прекрасные изречения. (Быт 49:21)" },
     desc: { pt:"A tribo da leveza, alegria e belas palavras. Adar é o mês de Purim — alegria e celebração. Naftali era veloz como uma gazela, representando espiritualidade ágil e palavras inspiradas.", en:"The tribe of lightness, joy and beautiful words. Adar is the month of Purim — joy and celebration. Naphtali was swift as a doe, representing agile spirituality and inspired words.", es:"La tribu de la ligereza, alegría y palabras hermosas. Adar es el mes de Purim — alegría y celebración. Neftalí era veloz como una cierva, representando espiritualidad ágil.", fr:"La tribu de la légèreté, la joie et les belles paroles. Adar est le mois de Pourim — joie et célébration. Nephtali était rapide comme une biche, représentant une spiritualité agile.", de:"Der Stamm der Leichtigkeit, Freude und schönen Worte. Adar ist der Monat von Purim — Freude und Feier. Naphtali war schnell wie eine Hirschkuh, agile Spiritualität.", he:"שֵׁבֶט הַקַּלּוּת, הַשִּׂמְחָה וְהַמִּלִּים הַיָּפוֹת. אֲדָר הוּא חֹדֶשׁ הַפּוּרִים — שִׂמְחָה וְחֲגִיגָה. נַפְתָּלִי הָיָה מָהִיר כְּאַיָּלָה.", ru:"Колено лёгкости, радости и красивых слов. Адар — месяц Пурима — радости и празднования. Неффалим был быстр, как серна, представляя гибкую духовность." },
     qualities: {
@@ -4376,8 +4404,8 @@ const TRIBES = [
   {
     monthId: 13, monthName: "Adar II",
     tribe: "Naftali", heb: "נַפְתָּלִי", eng: "Naphtali",
-    symbol: "🦌", mazal: "Peixes ♓", stone: "Ametista",
-    stoneHeb: "אַחְלָמָה", color: "#0284c7",
+    symbol: "🦌", mazal: "Peixes ♓", stonePos: 6, stone: "Diamante",
+    stoneHeb: "יַהֲלֹם", color: "#0284c7",
     blessing: { pt:"Naftali é uma gazela solta, que pronuncia belas palavras. (Gn 49:21)", en:"Naphtali is a doe let loose, giving beautiful words. (Gen 49:21)", es:"Neftalí es una cierva suelta, que pronuncia dichos hermosos. (Gn 49:21)", fr:"Nephtali est une biche en liberté; il profère de belles paroles. (Gn 49:21)", de:"Naphtali ist eine losgelassene Hirschkuh, die schöne Worte spricht. (1. Mose 49:21)", he:"נַפְתָּלִי אַיָּלָה שְׁלֻחָה הַנֹּתֵן אִמְרֵי שָׁפֶר. (בְּרֵאשִׁית מט:כא)", ru:"Неффалим — серна стройная; он говорит прекрасные изречения. (Быт 49:21)" },
     desc: { pt:"Segundo Adar — em anos embolísmicos (bissextos). Purim é celebrado no Adar II nestes anos. A duplicidade do mês amplifica a alegria e a redenção.", en:"Second Adar — in embolismic (leap) years. Purim is celebrated in Adar II in these years. The duplication of the month amplifies joy and redemption.", es:"Segundo Adar — en años embolísmicos (bisiestos). Purim se celebra en Adar II en estos años. La duplicidad del mes amplifica la alegría y la redención.", fr:"Second Adar — les années embolismiques (bissextiles). Pourim est célébré en Adar II ces années-là. La duplication du mois amplifie la joie et la rédemption.", de:"Zweiter Adar — in Schaltjahren. Purim wird in diesen Jahren im Adar II gefeiert. Die Verdopplung des Monats verstärkt Freude und Erlösung.", he:"אֲדָר שֵׁנִי — בְּשָׁנִים מְעֻבָּרוֹת. פּוּרִים נֶחְגָּג בַּאֲדָר ב' בַּשָּׁנִים הַלָּלוּ. כֶּפֶל הַחֹדֶשׁ מַגְבִּיר אֶת הַשִּׂמְחָה וְהַגְּאֻלָּה.", ru:"Второй Адар — в високосные годы. Пурим празднуется в Адар II в эти годы. Удвоение месяца усиливает радость и искупление." },
     qualities: {
@@ -4469,7 +4497,7 @@ function ConverterPage({ lang = "pt" }) {
               </span>
               <span style={{background:"rgba(212,168,67,0.15)",color:S.gold,fontSize:10,fontWeight:600,
                 padding:"2px 8px",borderRadius:20,border:`1px solid ${S.goldBorder}`}}>
-                💎 {tribe.stone}
+                💎 {stoneName(tribe, lang)}
               </span>
               <span style={{background:`${tribe.color}22`,color:tribe.color,fontSize:10,fontWeight:600,
                 padding:"2px 8px",borderRadius:20,border:`1px solid ${tribe.color}44`}}>
@@ -4514,8 +4542,8 @@ function ConverterPage({ lang = "pt" }) {
           <span style={{fontSize:20}}>💎</span>
           <div>
             <div style={{color:S.gold,fontSize:10,fontWeight:700}}>{t("hoshenStone")}</div>
-            <div style={{color:S.text,fontSize:12}}>{tribe.stone} <span className="hebrew" style={{color:S.gold}}>— {tribe.stoneHeb}</span></div>
-            <div style={{color:S.textMuted,fontSize:11}}>Êxodo 28:15-21 • {t("tribeLabel")}: {tribe.eng}</div>
+            <div style={{color:S.text,fontSize:12}}>{stoneName(tribe, lang)} <span className="hebrew" style={{color:S.gold}}>— {tribe.stoneHeb}</span></div>
+            <div style={{color:S.textMuted,fontSize:11}}>Êx 28:17-20 • {t("hoshenRow").replace("{n}", STONES[tribe.stonePos]?.row)} • {t("hoshenPos").replace("{n}", tribe.stonePos)}/12 • {t("tribeLabel")}: {tribe.eng}</div>
           </div>
         </div>
       </div>
@@ -4610,7 +4638,7 @@ function ConverterPage({ lang = "pt" }) {
                     </div>
                     <div style={{display:"flex",justifyContent:"space-between",fontSize:13}}>
                       <span style={{color:S.textMuted}}>{t("stoneLabel")}</span>
-                      <span style={{color:S.gold,fontWeight:600}}>💎 {birthResult.tribe?.stone || "—"}</span>
+                      <span style={{color:S.gold,fontWeight:600}}>💎 {birthResult.tribe ? stoneName(birthResult.tribe, lang) : "—"}</span>
                     </div>
                     {birthResult.parasha && (
                       <div style={{display:"flex",justifyContent:"space-between",fontSize:13}}>
@@ -4838,7 +4866,7 @@ function ConverterPage({ lang = "pt" }) {
                 ))}
                 <span style={{background:"rgba(212,168,67,0.1)",color:S.gold,fontSize:10,
                   padding:"2px 8px",borderRadius:20,border:`1px solid ${S.goldBorder}`}}>
-                  💎 {tribe.stone}
+                  💎 {stoneName(tribe, lang)}
                 </span>
               </div>
             </div>
