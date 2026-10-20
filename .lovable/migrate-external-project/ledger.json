@@ -1,0 +1,7 @@
+{
+  "scope": "Apply only the tribal stone update from moedim-site-lovable_2.zip; not a full application migration.",
+  "capabilities": [
+    {"capability":"tribal stones and translated names","source":"App.jsx in uploaded archive","outcome":"merge into existing frontend","status":"pending","next_action":"Apply stone positions, Hebrew names, translations and verify converter"},
+    {"capability":"unrelated application code, assets, services and deployment","source":"uploaded archive","outcome":"retain existing project unchanged","status":"out_of_scope","next_action":"None; user requested only tribal stones"}
+  ]
+}
