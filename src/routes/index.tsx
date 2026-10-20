@@ -19,6 +19,8 @@ export const Route = createFileRoute("/")({
           "Moedim: calendário bíblico hebraico com festas, parashot, Shabat, Rosh Chodesh, conversor de datas e versículo do dia.",
       },
       { property: "og:url", content: "https://moedim.website/" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [{ rel: "canonical", href: "https://moedim.website/" }],
     scripts: [
