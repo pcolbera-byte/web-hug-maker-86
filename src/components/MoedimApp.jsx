@@ -1315,6 +1315,34 @@ function gregorianToHebrew(gYear, gMonth, gDay) {
   return { year: hebrewYear, month: monthIndex + 1, day: hebrewDay, monthName, monthNameHeb };
 }
 
+// Encontra também festas que continuam no mês hebraico seguinte, como Chanukah,
+// que começa em 25 de Kislev e pode terminar em 2 ou 3 de Tevet.
+function findFeastForHebDate(hd, date) {
+  const sameMonth = BIBLICAL_FEASTS.find(
+    f => f.month === hd.month && hd.day >= f.day && hd.day < f.day + f.dur
+  );
+  if (sameMonth) return sameMonth;
+  if (!date) return null;
+
+  const previousMonth = hd.month === 1 ? 13 : hd.month - 1;
+  const continuing = BIBLICAL_FEASTS.filter(
+    f => f.month === previousMonth && f.dur > 1 && f.day > 20
+  );
+  if (!continuing.length) return null;
+
+  const lastPreviousMonthDay = new Date(date);
+  lastPreviousMonthDay.setDate(lastPreviousMonthDay.getDate() - hd.day);
+  const previousMonthLength = gregorianToHebrew(
+    lastPreviousMonthDay.getFullYear(),
+    lastPreviousMonthDay.getMonth() + 1,
+    lastPreviousMonthDay.getDate()
+  ).day;
+
+  return continuing.find(
+    f => hd.day <= f.day + f.dur - 1 - previousMonthLength
+  ) || null;
+}
+
 function getTodayHebrew() {
   // Após 18h, o dia hebraico já mudou — usa o dia gregoriano seguinte
   const t = getHebrewCivilDate();
@@ -1334,9 +1362,7 @@ function getMonthDays(year, month) {
     const day  = i + 1;
     const date = new Date(year, month - 1, day);
     const hd   = gregorianToHebrew(year, month, day);
-    const feast = BIBLICAL_FEASTS.find(
-      f => f.month === hd.month && hd.day >= f.day && hd.day < f.day + f.dur
-    ) || null;
+    const feast = findFeastForHebDate(hd, date);
 
     // Marca como "hoje" o dia hebraico vigente (pode ser D+1 após 18h)
     const isToday = date.getTime() === hebrewTodayDay;
@@ -4450,7 +4476,7 @@ function ConverterPage({ lang = "pt" }) {
     if (!y||!m||!d) return;
     const hd    = gregorianToHebrew(y,m,d);
     const tribe = TRIBE_BY_MONTH[hd.month] || null;
-    const feast = BIBLICAL_FEASTS.find(f => f.month===hd.month && hd.day>=f.day && hd.day<f.day+f.dur) || null;
+    const feast = findFeastForHebDate(hd, new Date(y, m - 1, d));
     const weekday = new Date(y,m-1,d).toLocaleDateString(localeMap[lang] || "pt-BR",{weekday:"long"});
     const parasha = getParashaForBirthday(m, d);
     // Próximo aniversário hebraico (ano corrente gregoriano)
@@ -4462,7 +4488,7 @@ function ConverterPage({ lang = "pt" }) {
     if (!y||!m||!d) return;
     const hd    = gregorianToHebrew(y,m,d);
     const tribe = TRIBE_BY_MONTH[hd.month] || null;
-    const feast = BIBLICAL_FEASTS.find(f => f.month===hd.month && hd.day>=f.day && hd.day<f.day+f.dur) || null;
+    const feast = findFeastForHebDate(hd, new Date(y, m - 1, d));
     const weekdayHeb = ["Yom Rishon","Yom Sheni","Yom Shlishi","Yom Revi'i","Yom Chamishi","Yom Shishi","Shabat"];
     const wday = new Date(y,m-1,d).getDay();
     const parasha = getParashaForBirthday(m, d);
@@ -5902,7 +5928,7 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
         </div>
 
         <div style={{ textAlign:"center", color:S.textMuted, fontSize:11, lineHeight:1.7 }}>
-          Ano 5786 • Hebcal • Sefer Yetzirah • Arizal
+          Ano {getTodayHebrew().year} • Hebcal • Sefer Yetzirah • Arizal
           <br/>
           <span className="hebrew" style={{ color:S.gold, fontSize:15 }}>שַׁבָּת שָׁלוֹם וּמְבֹרָךְ</span>
         </div>
