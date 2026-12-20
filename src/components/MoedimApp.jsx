@@ -1462,7 +1462,7 @@ const DARK_THEME = {
   onFill:       "#082848",       // texto sobre o dourado
   navText:      "rgba(247,243,234,0.74)",
   navTextActive:"#EDB94A",
-  hdrBg:        "#FFFDF8",       // faixa do logo (o logo precisa de fundo claro)
+  hdrBg:        "linear-gradient(90deg,#00142A 0%,#0A2F5E 100%)", // faixa do logo: azul que se funde ao fundo do logo
   isDark:       true,
 };
 
@@ -1502,12 +1502,12 @@ const LIGHT_THEME = {
   onFill:       "#082848",
   navText:      "rgba(247,243,234,0.86)",
   navTextActive:"#FBC35E",
-  hdrBg:        "#FFFDF8",
+  hdrBg:        "linear-gradient(90deg,#00142A 0%,#0A2F5E 100%)",
   isDark:       false,
 };
 
 // Tema inicial: salvo pelo usuário, senão o oficial (marfim)
-let S = { ...(() => { try { return localStorage.getItem("moedim_theme") === "dark" ? DARK_THEME : LIGHT_THEME; } catch(_) { return LIGHT_THEME; } })() };
+let S = { ...(() => { try { return localStorage.getItem("moedim_theme") === "light" ? LIGHT_THEME : DARK_THEME; } catch(_) { return DARK_THEME; } })() };
 
 // ─── HELPERS DE COR REATIVOS AO TEMA ───────────────────────────────────────
 // Vários painéis internos usavam fundos "tinta profunda" (azul-marinho) fixos,
@@ -1906,6 +1906,7 @@ const T = {
   // ── Navegação ──────────────────────────────────────
   nav_home:       { pt:"Início", en:"Home", es:"Inicio", fr:"Accueil", de:"Start", he:"בַּיִת", ru:"Главная" },
   nav_explore:    { pt:"Explorar", en:"Explore", es:"Explorar", fr:"Explorer", de:"Entdecken", he:"גִּלּוּי", ru:"Ещё" },
+  tagline: { pt:"Os tempos determinados pelo Eterno", en:"The appointed times of the Eternal", es:"Los tiempos señalados por el Eterno", fr:"Les temps fixés par l'Éternel", de:"Die festgesetzten Zeiten des Ewigen", he:"מוֹעֲדֵי יְהוָה", ru:"Назначенные времена Вечного" },
   nav_tribes:     { pt:"Tribos", en:"Tribes", es:"Tribus", fr:"Tribus", de:"Stämme", he:"שְׁבָטִים", ru:"Колена" },
   exploreSub:     { pt:"Tudo o que o Moedim360 oferece", en:"Everything Moedim360 offers", es:"Todo lo que ofrece Moedim360", fr:"Tout ce que Moedim360 propose", de:"Alles, was Moedim360 bietet", he:"כָּל מָה שֶׁ-Moedim360 מַצִּיעַ", ru:"Всё, что предлагает Moedim360" },
   tribesSub:      { pt:"As 12 tribos de Israel: mês, pedra do Hoshen e bênção de cada uma", en:"The 12 tribes of Israel: month, Hoshen stone and blessing of each", es:"Las 12 tribus de Israel: mes, piedra del Hoshen y bendición de cada una", fr:"Les 12 tribus d'Israël : mois, pierre du Hoshen et bénédiction de chacune", de:"Die 12 Stämme Israels: Monat, Hoschen-Stein und Segen eines jeden", he:"י״ב שִׁבְטֵי יִשְׂרָאֵל: חֹדֶשׁ, אֶבֶן הַחֹשֶׁן וּבְרָכָה", ru:"12 колен Израиля: месяц, камень Хошена и благословение каждого" },
@@ -2303,13 +2304,18 @@ function Navigation({ active, setActive, lang, setLang }) {
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
           <BrandLogo height={60} />
         </button>
+        <div className="display-font" style={{ flex: 1, minWidth: 0, padding: "0 12px", textAlign: "center",
+          color: "#F3D9A0", fontStyle: "italic", fontWeight: 600, lineHeight: 1.25,
+          fontSize: "clamp(14px, 4.2vw, 18px)" }}>
+          {t("tagline")}
+        </div>
         <button onClick={() => setActive("settings")} aria-label={t("nav_settings")} style={{
-          width: 44, height: 44, borderRadius: 22, cursor: "pointer",
-          background: active === "settings" ? S.fill : "#FFFDF8",
-          border: "1px solid rgba(8,40,72,0.12)",
+          width: 44, height: 44, borderRadius: 22, cursor: "pointer", flexShrink: 0,
+          background: active === "settings" ? S.fill : "rgba(247,243,234,0.08)",
+          border: "1px solid rgba(247,243,234,0.28)",
           display: "flex", alignItems: "center", justifyContent: "center",
         }}>
-          <Icon name="settings" size={22} color="#082848" strokeWidth={1.8} />
+          <Icon name="settings" size={22} color={active === "settings" ? S.onFill : "#F7F3EA"} strokeWidth={1.8} />
         </button>
       </header>
 
@@ -2322,14 +2328,18 @@ function Navigation({ active, setActive, lang, setLang }) {
               style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
               <BrandLogo height={68} />
             </button>
+            <div className="display-font" style={{ flex: 1, textAlign: "center", color: "#F3D9A0", fontStyle: "italic",
+              fontWeight: 600, fontSize: 22, padding: "0 16px" }}>
+              {t("tagline")}
+            </div>
             <button onClick={() => setActive("settings")} aria-label={t("nav_settings")} style={{
               height: 44, padding: "0 16px", borderRadius: 22, cursor: "pointer",
               background: active === "settings" ? S.fill : "transparent",
-              border: `1px solid ${S.divider}`, color: active === "settings" ? S.onFill : "#082848",
+              border: "1px solid rgba(247,243,234,0.28)", color: active === "settings" ? S.onFill : "#F7F3EA",
               display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600,
               fontFamily: "'Inter', sans-serif",
             }}>
-              <Icon name="settings" size={18} color={active === "settings" ? S.onFill : "#082848"} strokeWidth={1.8} />
+              <Icon name="settings" size={18} color={active === "settings" ? S.onFill : "#F7F3EA"} strokeWidth={1.8} />
               {t("nav_settings")}
             </button>
           </div>
@@ -6383,7 +6393,7 @@ function TribesPage({ lang = "pt" }) {
 export default function App() {
   const [activeTab,   setActiveTab]   = useState("home");
   const [theme,       setThemeState]  = useState(() => {
-    try { return localStorage.getItem("moedim_theme") === "dark" ? DARK_THEME : LIGHT_THEME; } catch(_) { return LIGHT_THEME; }
+    try { return localStorage.getItem("moedim_theme") === "light" ? LIGHT_THEME : DARK_THEME; } catch(_) { return DARK_THEME; }
   });
   const setTheme = (th) => {
     Object.assign(S, th); setThemeState(th);
