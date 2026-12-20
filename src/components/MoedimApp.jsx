@@ -1,3 +1,16 @@
+import "../fonts/inter/400.css";
+import "../fonts/inter/500.css";
+import "../fonts/inter/600.css";
+import "../fonts/inter/700.css";
+import "../fonts/playfair-display/600.css";
+import "../fonts/playfair-display/700.css";
+import "../fonts/playfair-display/800.css";
+import "../fonts/noto-serif-hebrew/400.css";
+import "../fonts/noto-serif-hebrew/600.css";
+import VERSES_360 from "./verses360";
+import { getParashaComments } from "./parashaComentarios";
+import { MONTH_INFO } from "./mesesComentarios";
+import LOGO_URL from "../assets/logo-moedim360.png";
 import { useState, useEffect, useMemo, useCallback } from "react";
 
 // ─── CAMADA DE NOTIFICAÇÕES (Web + Capacitor nativo) ──────────────────────────
@@ -92,7 +105,9 @@ async function notifShow(title, body, opts = {}) {
 }
 
 // ─── CAMADA DE GEOLOCALIZAÇÃO (Web + Capacitor nativo) ─────────────────────────
-// Usa o plugin nativo quando disponível e mantém a API do navegador como fallback.
+// Assim como a Web Notification API, `navigator.geolocation` do navegador é
+// instável dentro do WebView nativo do Android/iOS (permissões não se
+// propagam corretamente). Usa o plugin @capacitor/geolocation quando disponível.
 function getGeolocationPlugin() {
   try {
     return window?.Capacitor?.Plugins?.Geolocation || null;
@@ -101,6 +116,7 @@ function getGeolocationPlugin() {
   }
 }
 
+// Retorna { latitude, longitude } ou lança erro — funciona nos dois ambientes
 async function geoGetCurrentPosition() {
   if (isNativeApp()) {
     const plugin = getGeolocationPlugin();
@@ -115,12 +131,9 @@ async function geoGetCurrentPosition() {
     const pos = await plugin.getCurrentPosition({ enableHighAccuracy: true, timeout: 10000 });
     return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
   }
-
+  // Navegador / PWA
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Geolocation not supported"));
-      return;
-    }
+    if (!navigator.geolocation) { reject(new Error("Geolocation not supported")); return; }
     navigator.geolocation.getCurrentPosition(
       pos => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
       err => reject(err),
@@ -130,7 +143,10 @@ async function geoGetCurrentPosition() {
 }
 
 // ─── AGENDAMENTO REAL DE NOTIFICAÇÕES RECORRENTES ──────────────────────────────
-// O agendamento de longo prazo é feito somente no aplicativo nativo.
+// As notificações de Shabat/Festas/Parashat/Rosh Chodesh precisam ser
+// agendadas com datas futuras concretas (não apenas disparadas uma vez ao
+// conceder permissão). Só funciona no app nativo — no navegador, o
+// agendamento de longo prazo sem um servidor de push não é confiável.
 function tPlain(key, lang) {
   const entry = T[key];
   if (!entry) return key;
@@ -143,11 +159,12 @@ async function scheduleRecurringNotifications(notifPrefs, lang = "pt") {
   if (!plugin) return;
 
   try {
+    // Cancela agendamentos anteriores antes de reagendar, evitando duplicatas
     const pending = await plugin.getPending();
     if (pending?.notifications?.length) {
       await plugin.cancel({ notifications: pending.notifications.map(n => ({ id: n.id })) });
     }
-  } catch (_) {}
+  } catch (_) { /* segue mesmo se falhar a limpeza */ }
 
   const now = new Date();
   const toSchedule = [];
@@ -158,23 +175,22 @@ async function scheduleRecurringNotifications(notifPrefs, lang = "pt") {
     d.setHours(hour, minute, 0, 0);
     return d;
   }
-
   function fmtDateStr(d) {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
   }
 
+  // ── Shabat: próximas 8 sextas-feiras, aviso às 16h ──────────────────────
   if (notifPrefs.shabat) {
     let d = new Date(now);
     for (let i = 0; i < 8; i++) {
       while (d.getDay() !== 5) d.setDate(d.getDate() + 1);
-      const at = atTime(d, 16);
+      const at = atTime(d, 16, 0);
       if (at > now) {
         toSchedule.push({
           id: id++,
           title: `🕯️ ${tPlain("notif_shabat_label", lang)}`,
           body: tPlain("notif_shabat_detail", lang),
-          smallIcon: "ic_stat_icon",
-          iconColor: "#D4AF37",
+          smallIcon: "ic_stat_icon", iconColor: "#D4AF37",
           schedule: { at },
         });
       }
@@ -182,21 +198,22 @@ async function scheduleRecurringNotifications(notifPrefs, lang = "pt") {
     }
   }
 
+  // ── Parashat HaShavua: próximas 8 sextas-feiras, 8h da manhã ────────────
   if (notifPrefs.parasha) {
     let d = new Date(now);
     for (let i = 0; i < 8; i++) {
       while (d.getDay() !== 5) d.setDate(d.getDate() + 1);
+      // Busca pelo sábado (quando a parashá é lida de fato), não pela sexta
       const saturday = new Date(d);
       saturday.setDate(d.getDate() + 1);
-      const parasha = getParashaByDate(fmtDateStr(saturday));
-      const at = atTime(d, 8);
-      if (at > now && parasha) {
+      const p = getParashaByDate(fmtDateStr(saturday));
+      const at = atTime(d, 8, 0);
+      if (at > now && p) {
         toSchedule.push({
           id: id++,
-          title: `📖 ${tPlain("notif_parasha_label", lang)} — ${parasha.name}`,
-          body: parasha.theme || parasha.ref,
-          smallIcon: "ic_stat_icon",
-          iconColor: "#D4AF37",
+          title: `📖 ${tPlain("notif_parasha_label", lang)} — ${p.name}`,
+          body: p.theme || p.ref,
+          smallIcon: "ic_stat_icon", iconColor: "#D4AF37",
           schedule: { at },
         });
       }
@@ -204,25 +221,25 @@ async function scheduleRecurringNotifications(notifPrefs, lang = "pt") {
     }
   }
 
+  // ── Festas Bíblicas: 3 dias antes de cada festa nos próximos 180 dias ───
   if (notifPrefs.feasts) {
     const hebrewStart = getHebrewCivilDate();
     hebrewStart.setHours(0, 0, 0, 0);
-    for (let offset = 0; offset <= 180; offset++) {
+    for (let dOff = 0; dOff <= 180; dOff++) {
       const checkDate = new Date(hebrewStart);
-      checkDate.setDate(hebrewStart.getDate() + offset);
+      checkDate.setDate(hebrewStart.getDate() + dOff);
       const hd = gregorianToHebrew(checkDate.getFullYear(), checkDate.getMonth() + 1, checkDate.getDate());
-      const feast = BIBLICAL_FEASTS.find(item => item.month === hd.month && item.day === hd.day);
+      const feast = BIBLICAL_FEASTS.find(f => feastMonthFor(f, hd.year) === hd.month && hd.day === f.day);
       if (feast) {
-        const notificationDate = new Date(checkDate);
-        notificationDate.setDate(notificationDate.getDate() - 3);
-        const at = atTime(notificationDate, 9);
+        const notifDate = new Date(checkDate);
+        notifDate.setDate(notifDate.getDate() - 3); // avisa 3 dias antes
+        const at = atTime(notifDate, 9, 0);
         if (at > now) {
           toSchedule.push({
             id: id++,
             title: `${feast.emoji} ${feast.name} ${tPlain("feastApproaching", lang)}`,
             body: feast.desc?.[lang] || feast.desc?.pt || "",
-            smallIcon: "ic_stat_icon",
-            iconColor: "#D4AF37",
+            smallIcon: "ic_stat_icon", iconColor: "#D4AF37",
             schedule: { at },
           });
         }
@@ -230,16 +247,17 @@ async function scheduleRecurringNotifications(notifPrefs, lang = "pt") {
     }
   }
 
+  // ── Rosh Chodesh: cada Lua Nova futura já cadastrada, 8h da manhã ───────
   if (notifPrefs.rosh) {
     for (const rc of ROSH_CHODESH_ALL) {
-      const at = atTime(parseLocalDate(rc.date), 8);
+      const d = parseLocalDate(rc.date);
+      const at = atTime(d, 8, 0);
       if (at > now) {
         toSchedule.push({
           id: id++,
           title: `🌙 ${tPlain("notif_rosh_label", lang)} — ${rc.month}`,
           body: rc.note,
-          smallIcon: "ic_stat_icon",
-          iconColor: "#D4AF37",
+          smallIcon: "ic_stat_icon", iconColor: "#D4AF37",
           schedule: { at },
         });
       }
@@ -247,9 +265,7 @@ async function scheduleRecurringNotifications(notifPrefs, lang = "pt") {
   }
 
   if (toSchedule.length) {
-    try {
-      await plugin.schedule({ notifications: toSchedule });
-    } catch (_) {}
+    try { await plugin.schedule({ notifications: toSchedule }); } catch (_) {}
   }
 }
 
@@ -747,12 +763,12 @@ const PARASHOT_5786 = [
     theme: "\"Escolhe a vida!\" — Moshe encoraja o povo e escreve a Torá",
     dataDiaspora: "2026-09-05", dataIsrael: null,
     hebrewDate: "23 Elul 5786", book: "Devarim",
+    double: true, nota: "Porção dupla — último Shabat antes de Rosh Hashaná 5787",
     aliyot: [
       "Dt 29:9–29:28", "Dt 30:1–30:6", "Dt 30:7–30:14",
       "Dt 30:15–31:6", "Dt 31:7–31:13", "Dt 31:14–31:19",
       "Dt 31:20–31:30",
     ],
-    double: true, nota: "Porção dupla — último Shabat antes de Rosh Hashaná 5787",
   },
   // ── INÍCIO 5787 ──
   {
@@ -762,12 +778,12 @@ const PARASHOT_5786 = [
     theme: "O grande cântico de Moshe — testemunho poético da história de Israel",
     dataDiaspora: "2026-09-19", dataIsrael: null,
     hebrewDate: "8 Tishrei 5787", book: "Devarim",
+    nota: "Shabat Shuva — entre Rosh Hashaná e Yom Kippur 5787",
     aliyot: [
       "Dt 32:1–32:6", "Dt 32:7–32:12", "Dt 32:13–32:18",
       "Dt 32:19–32:35", "Dt 32:36–32:43", "Dt 32:44–32:47",
       "Dt 32:48–32:52",
     ],
-    nota: "Shabat Shuva — entre Rosh Hashaná e Yom Kippur 5787",
   },
   {
     num: 54, name: "V'Zot HaBracha", heb: "וְזֹאת הַבְּרָכָה", ref: "Dt 33:1–34:12",
@@ -776,12 +792,12 @@ const PARASHOT_5786 = [
     theme: "A última bênção de Moshe às tribos e sua morte no Monte Nebo",
     dataDiaspora: "2026-10-04", dataIsrael: "2026-10-03",
     hebrewDate: "23 Tishrei 5787", book: "Devarim",
+    nota: "Simchat Torah — lida na festa, não no Shabat regular",
     aliyot: [
       "Dt 33:1–33:7", "Dt 33:8–33:12", "Dt 33:13–33:17",
       "Dt 33:18–33:21", "Dt 33:22–33:26", "Dt 33:27–33:29",
       "Dt 34:1–34:12",
     ],
-    nota: "Simchat Torah — lida na festa, não no Shabat regular",
   },
 ];
 
@@ -1009,7 +1025,6 @@ function getParashotCycle(p) {
     : { year: 5786, label: "5786 (2025-2026)", hy: "תשפ״ו", list: PARASHOT_5786 };
 }
 
-
 // ─── LEITURA DE SHABAT ESPECIAL (festas e shabatot especiais) ─────────────────
 const SHABATOT_ESPECIAIS = [
   { name: "Shabat Bereshit", date: "2025-10-18", nota: "Início do novo ciclo anual 5786" },
@@ -1124,38 +1139,7 @@ function getNextParasha() {
 }
 
 // ─── VERSÍCULOS DIÁRIOS ───────────────────────────────────────────────────────
-const DAILY_VERSES = [
-  { ref:"Gênesis 1:1",         heb:"בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ",           pt:"No princípio, Deus criou os céus e a terra." },
-  { ref:"Salmos 23:1",         heb:"יְהוָה רֹעִי לֹא אֶחְסָר",                                               pt:"O Senhor é o meu pastor; nada me faltará." },
-  { ref:"Josué 1:9",           heb:"חֲזַק וֶאֱמָץ אַל תַּעֲרֹץ וְאַל תֵּחָת",                              pt:"Sê forte e corajoso! Não te apavores, pois o Senhor teu Deus está contigo." },
-  { ref:"Salmos 119:105",      heb:"נֵר לְרַגְלִי דְבָרֶךָ וְאוֹר לִנְתִיבָתִי",                            pt:"Lâmpada para os meus pés é a tua palavra e luz para o meu caminho." },
-  { ref:"Isaías 40:31",        heb:"וְקוֹיֵי יְהוָה יַחֲלִיפוּ כֹחַ יַעֲלוּ אֵבֶר כַּנְּשָׁרִים",         pt:"Os que esperam no Senhor renovam as forças, sobem com asas como águias." },
-  { ref:"Jeremias 29:11",      heb:"כִּי אָנֹכִי יָדַעְתִּי אֶת הַמַּחֲשָׁבֹת אֲשֶׁר אָנֹכִי חֹשֵׁב עֲלֵיכֶם", pt:"Porque eu sei os planos que tenho para vocês, planos de paz e não de mal." },
-  { ref:"Provérbios 3:5-6",    heb:"בְּטַח אֶל יְהוָה בְּכָל לִבֶּךָ וְאֶל בִּינָתְךָ אַל תִּשָּׁעֵן",    pt:"Confia no Senhor de todo o teu coração e não te apoies no teu próprio entendimento." },
-  { ref:"Salmos 46:10",        heb:"הַרְפּוּ וּדְעוּ כִּי אָנֹכִי אֱלֹהִים",                                pt:"Aquietai-vos e sabei que eu sou Deus." },
-  { ref:"Deuteronômio 6:4",    heb:"שְׁמַע יִשְׂרָאֵל יְהוָה אֱלֹהֵינוּ יְהוָה אֶחָד",                    pt:"Ouve, ó Israel: o Senhor nosso Deus é o único Senhor." },
-  { ref:"Números 6:24-26",     heb:"יְבָרֶכְךָ יְהוָה וְיִשְׁמְרֶךָ יָאֵר יְהוָה פָּנָיו אֵלֶיךָ",        pt:"O Senhor te abençoe e te guarde; o Senhor faça resplandecer o seu rosto sobre ti." },
-  { ref:"Salmos 1:1-2",        heb:"אַשְׁרֵי הָאִישׁ אֲשֶׁר לֹא הָלַךְ בַּעֲצַת רְשָׁעִים",                pt:"Bem-aventurado o homem que não anda no conselho dos ímpios e se deleita na lei do Senhor." },
-  { ref:"Isaías 41:10",        heb:"אַל תִּירָא כִּי עִמְּךָ אָנִי",                                         pt:"Não temas, porque eu sou contigo; não te assombres, porque eu sou teu Deus." },
-  { ref:"Salmos 27:1",         heb:"יְהוָה אוֹרִי וְיִשְׁעִי מִמִּי אִירָא",                                pt:"O Senhor é a minha luz e a minha salvação; a quem temerei?" },
-  { ref:"Êxodo 15:2",          heb:"עָזִּי וְזִמְרָת יָהּ וַיְהִי לִי לִישׁוּעָה",                          pt:"O Senhor é a minha força e o meu cântico, e se tornou a minha salvação." },
-  { ref:"Salmos 103:1",        heb:"בָּרֲכִי נַפְשִׁי אֶת יְהוָה וְכָל קְרָבַי אֶת שֵׁם קָדְשׁוֹ",         pt:"Bendize, ó minha alma, ao Senhor, e tudo o que há em mim bendiga o seu santo nome." },
-  { ref:"Miquéias 6:8",        heb:"הִגִּיד לְךָ אָדָם מַה טּוֹב וּמָה יְהוָה דּוֹרֵשׁ מִמְּךָ",            pt:"Ele te declarou, ó homem, o que é bom; e que é o que o Senhor pede de ti?" },
-  { ref:"Salmos 34:8",         heb:"טַעֲמוּ וּרְאוּ כִּי טוֹב יְהוָה",                                       pt:"Provai e vede que o Senhor é bom; bem-aventurado o homem que nele confia." },
-  { ref:"2 Crônicas 7:14",     heb:"וְיִכָּנְעוּ עַמִּי אֲשֶׁר נִקְרָא שְׁמִי עֲלֵיהֶם",                    pt:"Se o meu povo, que se chama pelo meu nome, se humilhar e orar, eu ouvirei." },
-  { ref:"Salmos 37:4",         heb:"וְהִתְעַנַּג עַל יְהוָה וְיִתֶּן לְךָ מִשְׁאֲלֹת לִבֶּךָ",               pt:"Deleita-te também no Senhor, e ele te concederá os desejos do teu coração." },
-  { ref:"Provérbios 16:3",     heb:"גֹּל אֶל יְהוָה מַעֲשֶׂיךָ וְיִכֹּנוּ מַחְשְׁבֹתֶיךָ",                  pt:"Confia ao Senhor as tuas obras, e os teus pensamentos serão estabelecidos." },
-  { ref:"Salmos 91:1",         heb:"יֹשֵׁב בְּסֵתֶר עֶלְיוֹן בְּצֵל שַׁדַּי יִתְלוֹנָן",                    pt:"Aquele que habita no abrigo do Altíssimo, à sombra do Todo-Poderoso descansará." },
-  { ref:"Isaías 26:3",         heb:"יֵצֶר סָמוּךְ תִּצֹּר שָׁלוֹם שָׁלוֹם כִּי בְךָ בָּטוּחַ",              pt:"Tu, Senhor, conservarás em paz perfeita aquele cujos pensamentos estão fixos em ti." },
-  { ref:"Lamentações 3:22-23", heb:"חַסְדֵי יְהוָה כִּי לֹא תָמְנוּ כִּי לֹא כָלוּ רַחֲמָיו",               pt:"As misericórdias do Senhor nunca chegam ao fim; as suas compaixões jamais se esgotam." },
-  { ref:"Salmos 16:8",         heb:"שִׁוִּיתִי יְהוָה לְנֶגְדִּי תָמִיד",                                     pt:"Tenho o Senhor sempre diante de mim; porque está à minha direita, não serei abalado." },
-  { ref:"Habacuque 3:17-18",   heb:"וַאֲנִי בַּיהוָה אֶעֱלֹוזָה אָגִילָה בֵּאלֹהֵי יִשְׁעִי",                pt:"Ainda assim me alegrarei no Senhor e me regozijarei no Deus da minha salvação." },
-  { ref:"Salmos 121:1-2",      heb:"אֶשָּׂא עֵינַי אֶל הֶהָרִים מֵאַיִן יָבֹא עֶזְרִי",                      pt:"Elevo os meus olhos para os montes — de onde me virá o socorro? O meu socorro vem do Senhor." },
-  { ref:"Rute 1:16",           heb:"כִּי אֶל אֲשֶׁר תֵּלְכִי אֵלֵךְ",                                        pt:"Para onde tu fordes, irei eu; onde tu pousares, ali pousarei eu; o teu povo é o meu povo." },
-  { ref:"Ester 4:14",          heb:"וּמִי יוֹדֵעַ אִם לְעֵת כָּזֹאת הִגַּעַתְּ לַמַּלְכוּת",                 pt:"Quem sabe se não foi precisamente para uma ocasião como esta que chegaste à posição de rainha?" },
-  { ref:"Daniel 6:23",         heb:"כָּל קֳבֵל דִּי הֵימִן בֵּאלָהֵהּ",                                        pt:"Nenhum ferimento foi encontrado nele, porque havia confiado no seu Deus." },
-  { ref:"Salmos 150:6",        heb:"כֹּל הַנְּשָׁמָה תְּהַלֵּל יָהּ הַלְלוּיָהּ",                             pt:"Tudo o que tem fôlego louve ao Senhor! Aleluia!" },
-];
+const DAILY_VERSES = VERSES_360.map(([ref, heb, pt], i) => ({ ref, heb, pt, month: Math.floor(i / 30) + 1, day: (i % 30) + 1 }));
 
 // ─── HORA HEBRAICA ────────────────────────────────────────────────────────────
 // No calendário hebraico, o novo dia começa ao pôr do sol (~18:00).
@@ -1186,12 +1170,16 @@ function isHebrewTransitionPeriod() {
   return now.getHours() >= HEBREW_DAY_START_HOUR;
 }
 
+// Um versículo por dia do calendário bíblico: índice = (mês-1)*30 + (dia-1).
+// Adar II (mês 13, anos bissextos) repete os versículos de Adar (mês 12).
+function getVerseFor(month, day) {
+  const m = Math.min(Math.max(month, 1), 12);
+  const d = Math.min(Math.max(day, 1), 30);
+  return DAILY_VERSES[(m - 1) * 30 + (d - 1)];
+}
 function getDailyVerse() {
-  // Usa o dia hebraico ajustado para selecionar o versículo
-  const ref = getHebrewCivilDate();
-  const start = new Date(ref.getFullYear(), 0, 0);
-  const dayOfYear = Math.floor((ref - start) / 86400000);
-  return DAILY_VERSES[dayOfYear % DAILY_VERSES.length];
+  const h = getTodayHebrew(); // já vira o dia às 18h
+  return getVerseFor(h.month, h.day);
 }
 
 // ─── ROSH CHODESH & FASE LUNAR ────────────────────────────────────────────────
@@ -1276,6 +1264,9 @@ function getMoonPhaseName(phase) {
 // ─── HEBREW DATE CONVERSION ───────────────────────────────────────────────────
 
 function getMonthIndexFromName(name) {
+  // Ano bissexto: "Adar II" (índice 12) precisa ser testado antes de "Adar"/"Adar I" (índice 11),
+  // senão "Adar II" casa com "Adar" e os dois meses ficam iguais.
+  if (/adar\s*(ii|2|b)\b/i.test(name)) return 12;
   const map = {
     Tishri: 6, Tishrei: 6, Heshvan: 7, Cheshvan: 7, Marcheshvan: 7,
     Kislev: 8, Tevet: 9, Teveth: 9, Shevat: 10, Shvat: 10,
@@ -1300,47 +1291,32 @@ function gregorianToHebrew(gYear, gMonth, gDay) {
   );
   const monthIndex = getMonthIndexFromName(hebrewMonthStr);
   const monthInfo = HEBREW_MONTHS[monthIndex] || HEBREW_MONTHS[0];
-
-  // Anos bissextos hebraicos têm dois Adar (Adar I e Adar II). O índice
-  // continua sendo o de Adar (12) para que as festas — Purim cai em Adar II —
-  // continuem a ser reconhecidas, mas o nome exibido distingue os dois meses.
-  const adarStr = hebrewMonthStr.toLowerCase();
-  const isAdarII = /adar\s*(ii|2)/.test(adarStr);
-  const isAdarI  = !isAdarII && /adar\s*(i|1)\b/.test(adarStr);
-  let monthName    = monthInfo.name;
-  let monthNameHeb = monthInfo.heb;
-  if (isAdarII) { monthName = "Adar II"; monthNameHeb = "אֲדָר ב׳"; }
-  else if (isAdarI) { monthName = "Adar I"; monthNameHeb = "אֲדָר א׳"; }
-
-  return { year: hebrewYear, month: monthIndex + 1, day: hebrewDay, monthName, monthNameHeb };
+  return { year: hebrewYear, month: monthIndex + 1, day: hebrewDay, monthName: monthInfo.name, monthNameHeb: monthInfo.heb };
 }
 
-// Encontra também festas que continuam no mês hebraico seguinte, como Chanukah,
-// que começa em 25 de Kislev e pode terminar em 2 ou 3 de Tevet.
+// Ano hebraico bissexto (7 em cada 19 anos): ganha Adar I; Purim cai em Adar II (mês 13)
+function isHebrewLeapYear(y) { return ((7 * y + 1) % 19) < 7; }
+function feastMonthFor(f, hebYear) {
+  return (f.month === 12 && isHebrewLeapYear(hebYear)) ? 13 : f.month;
+}
+
+// Festa que cai num dia hebraico (inclui festas que atravessam o mês, como Chanukah:
+// 25 de Kislev até 2 ou 3 de Tevet, conforme Kislev tenha 29 ou 30 dias).
+// `date` = data gregoriana correspondente a `hd` (usada para descobrir o tamanho do mês anterior).
 function findFeastForHebDate(hd, date) {
-  const sameMonth = BIBLICAL_FEASTS.find(
-    f => f.month === hd.month && hd.day >= f.day && hd.day < f.day + f.dur
+  const same = BIBLICAL_FEASTS.find(
+    f => feastMonthFor(f, hd.year) === hd.month && hd.day >= f.day && hd.day < f.day + f.dur
   );
-  if (sameMonth) return sameMonth;
+  if (same) return same;
   if (!date) return null;
-
-  const previousMonth = hd.month === 1 ? 13 : hd.month - 1;
-  const continuing = BIBLICAL_FEASTS.filter(
-    f => f.month === previousMonth && f.dur > 1 && f.day > 20
-  );
-  if (!continuing.length) return null;
-
-  const lastPreviousMonthDay = new Date(date);
-  lastPreviousMonthDay.setDate(lastPreviousMonthDay.getDate() - hd.day);
-  const previousMonthLength = gregorianToHebrew(
-    lastPreviousMonthDay.getFullYear(),
-    lastPreviousMonthDay.getMonth() + 1,
-    lastPreviousMonthDay.getDate()
-  ).day;
-
-  return continuing.find(
-    f => hd.day <= f.day + f.dur - 1 - previousMonthLength
-  ) || null;
+  // Festas iniciadas no mês anterior que continuam neste mês
+  const prevMonth = hd.month === 1 ? 13 : hd.month - 1;
+  const spill = BIBLICAL_FEASTS.filter(f => f.month === prevMonth && f.dur > 1 && f.day > 20);
+  if (!spill.length) return null;
+  const lastPrev = new Date(date);
+  lastPrev.setDate(lastPrev.getDate() - hd.day); // último dia do mês anterior
+  const monthLen = gregorianToHebrew(lastPrev.getFullYear(), lastPrev.getMonth() + 1, lastPrev.getDate()).day;
+  return spill.find(f => hd.day <= f.day + f.dur - 1 - monthLen) || null;
 }
 
 function getTodayHebrew() {
@@ -1440,7 +1416,7 @@ function getUpcomingFeasts(daysAhead = 60) {
     const hd = gregorianToHebrew(
       checkDate.getFullYear(), checkDate.getMonth() + 1, checkDate.getDate()
     );
-    const feast = BIBLICAL_FEASTS.find(f => f.month === hd.month && hd.day === f.day);
+    const feast = BIBLICAL_FEASTS.find(f => feastMonthFor(f, hd.year) === hd.month && hd.day === f.day);
     if (feast) results.push({ feast, date: new Date(checkDate), daysAway: d });
   }
   return results.slice(0, 3);
@@ -1451,93 +1427,87 @@ function getUpcomingFeasts(daysAhead = 60) {
 // App Store / Google Play quality — Cinzel + Inter + Noto Serif Hebrew
 
 const DARK_THEME = {
-  // Backgrounds — modern deep indigo
-  bg:           "#080B1F",
-  bgDeep:       "#050716",
-  bgCard:       "rgba(22,28,58,0.72)",
-  bgCardHover:  "rgba(30,38,78,0.88)",
-  bgGlass:      "rgba(10,14,35,0.55)",
-  bgSection:    "rgba(16,22,48,0.82)",
-  // Gold — heritage accent
-  gold:         "#E9C46A",
-  goldLight:    "#F6D98A",
-  goldPale:     "#FBEBB8",
-  goldBg:       "rgba(233,196,106,0.10)",
-  goldBorder:   "rgba(233,196,106,0.24)",
-  goldGlow:     "rgba(233,196,106,0.35)",
-  // Modern CTA — vibrant indigo/violet
-  emerald:      "#7C5CFF",
-  emeraldLight: "#9C7BFF",
-  emeraldGlow:  "rgba(124,92,255,0.38)",
-  orange:       "#F59E0B",
-  orangeLight:  "#FBBF24",
-  orangeGlow:   "rgba(245,158,11,0.32)",
-  // Text
-  text:         "#F5F3EE",
-  textSub:      "rgba(245,243,238,0.76)",
-  textMuted:    "rgba(245,243,238,0.50)",
-  textFaint:    "rgba(245,243,238,0.28)",
-  // Accents
-  blue:         "#141B44",
-  blueMid:      "#1E2865",
-  blueLight:    "rgba(124,92,255,0.16)",
-  accent:       "#7C5CFF",
-  // Feast categories
-  spring:       "rgba(52,211,153,0.14)",
-  fall:         "rgba(251,146,60,0.14)",
-  other:        "rgba(167,139,250,0.16)",
-  shabat:       "rgba(233,196,106,0.09)",
-  today:        "#E9C46A",
-  // UI
-  navBg:        "rgba(6,9,24,0.92)",
-  navBorder:    "rgba(233,196,106,0.14)",
-  inputBg:      "rgba(10,14,35,0.72)",
-  cardAlt:      "rgba(22,28,58,0.55)",
-  divider:      "rgba(233,196,106,0.12)",
+  // Tema escuro — derivado do azul profundo oficial (#082848)
+  bg:           "#0B2F66",
+  bgDeep:       "#08244E",
+  bgCard:       "rgba(255,253,248,0.09)",
+  bgCardHover:  "rgba(255,253,248,0.14)",
+  bgGlass:      "rgba(5,29,54,0.55)",
+  bgSection:    "rgba(255,253,248,0.05)",
+  gold:         "#D49414",       // dourado oficial
+  goldLight:    "#EDB94A",
+  goldPale:     "#F7E2B0",
+  goldBg:       "rgba(212,148,20,0.12)",
+  goldBorder:   "rgba(212,148,20,0.28)",
+  goldGlow:     "rgba(212,148,20,0.30)",
+  text:         "#F7F3EA",       // marfim
+  textSub:      "rgba(247,243,234,0.82)",
+  textMuted:    "rgba(247,243,234,0.62)",
+  textFaint:    "rgba(247,243,234,0.30)",
+  blue:         "#123F80",
+  blueMid:      "#1B4F9A",
+  blueLight:    "rgba(231,238,244,0.08)",
+  accent:       "#9FB6CB",
+  spring:       "rgba(159,182,203,0.14)",
+  fall:         "rgba(168,94,53,0.22)",
+  other:        "rgba(231,238,244,0.08)",
+  shabat:       "rgba(212,148,20,0.08)",
+  today:        "#D49414",
+  navBg:        "#08244E",
+  navBorder:    "rgba(212,148,20,0.35)",
+  inputBg:      "rgba(8,36,78,0.70)",
+  cardAlt:      "rgba(255,253,248,0.04)",
+  divider:      "rgba(247,243,234,0.12)",
+  fill:         "#D49414",       // preenchimento dourado (botões, hoje)
+  onFill:       "#082848",       // texto sobre o dourado
+  navText:      "rgba(247,243,234,0.74)",
+  navTextActive:"#EDB94A",
+  hdrBg:        "#FFFDF8",       // faixa do logo (o logo precisa de fundo claro)
   isDark:       true,
 };
 
 const LIGHT_THEME = {
-  bg:           "#F8F4ED",       // warm parchment cream
-  bgDeep:       "#EDE6D8",       // deeper parchment
-  bgCard:       "rgba(255,252,247,0.98)",
-  bgCardHover:  "rgba(255,255,255,1)",
-  bgGlass:      "rgba(248,244,237,0.88)",
-  bgSection:    "rgba(255,250,243,0.96)",
-  gold:         "#C9A227",
-  goldLight:    "#E8C96A",
-  goldPale:     "#F8E9B8",
-  goldBg:       "rgba(201,162,39,0.10)",
-  goldBorder:   "rgba(201,162,39,0.24)",
-  goldGlow:     "rgba(201,162,39,0.22)",
-  emerald:      "#0D9488",
-  emeraldLight: "#14B8A6",
-  emeraldGlow:  "rgba(13,148,136,0.20)",
-  orange:       "#D97706",
-  orangeLight:  "#F59E0B",
-  orangeGlow:   "rgba(217,119,6,0.20)",
-  text:         "#1E293B",
-  textSub:      "rgba(30,41,59,0.78)",
-  textMuted:    "rgba(30,41,59,0.55)",
-  textFaint:    "rgba(30,41,59,0.30)",
-  blue:         "#1E3A5F",
-  blueMid:      "#2E6FA8",
-  blueLight:    "rgba(30,58,95,0.08)",
-  accent:       "#2E6FA8",
-  spring:       "rgba(13,148,136,0.10)",
-  fall:         "rgba(217,119,6,0.10)",
-  other:        "rgba(124,58,237,0.09)",
-  shabat:       "rgba(201,162,39,0.07)",
-  today:        "#C9A227",
-  navBg:        "rgba(255,252,247,0.97)",
-  navBorder:    "rgba(201,162,39,0.12)",
-  inputBg:      "rgba(255,252,247,0.98)",
-  cardAlt:      "rgba(237,230,216,0.75)",
-  divider:      "rgba(30,41,59,0.08)",
+  // Tema oficial Moedim360 — marfim + azul profundo + dourado de destaque
+  bg:           "#F7F3EA",       // marfim
+  bgDeep:       "#E7EEF4",       // azul claro
+  bgCard:       "#FFFDF8",       // branco quente
+  bgCardHover:  "#FFFFFF",
+  bgGlass:      "rgba(231,238,244,0.65)",
+  bgSection:    "#FFFDF8",
+  gold:         "#8A5A00",       // dourado escuro: texto/acento legível sobre marfim
+  goldLight:    "#082848",       // títulos em azul profundo
+  goldPale:     "#082848",
+  goldBg:       "rgba(212,148,20,0.14)",
+  goldBorder:   "rgba(8,40,72,0.16)",
+  goldGlow:     "rgba(212,148,20,0.28)",
+  text:         "#082848",
+  textSub:      "rgba(8,40,72,0.82)",
+  textMuted:    "#4A667F",
+  textFaint:    "rgba(88,115,140,0.55)",
+  blue:         "#082848",
+  blueMid:      "#0E3358",
+  blueLight:    "rgba(8,40,72,0.07)",
+  accent:       "#58738C",
+  spring:       "rgba(88,115,140,0.12)",
+  fall:         "rgba(168,94,53,0.12)",
+  other:        "rgba(8,40,72,0.06)",
+  shabat:       "rgba(212,148,20,0.09)",
+  today:        "#D49414",
+  navBg:        "#0F3F86",       // azul real (mais claro que o azul profundo)
+  navBorder:    "rgba(212,148,20,0.45)",
+  inputBg:      "#FFFDF8",
+  cardAlt:      "#E7EEF4",
+  divider:      "rgba(8,40,72,0.10)",
+  fill:         "#D49414",
+  onFill:       "#082848",
+  navText:      "rgba(247,243,234,0.86)",
+  navTextActive:"#FBC35E",
+  hdrBg:        "#FFFDF8",
   isDark:       false,
 };
 
-let S = { ...DARK_THEME };
+// Tema inicial: salvo pelo usuário, senão o oficial (marfim)
+let S = { ...(() => { try { return localStorage.getItem("moedim_theme") === "dark" ? DARK_THEME : LIGHT_THEME; } catch(_) { return LIGHT_THEME; } })() };
 
 // ─── HELPERS DE COR REATIVOS AO TEMA ───────────────────────────────────────
 // Vários painéis internos usavam fundos "tinta profunda" (azul-marinho) fixos,
@@ -1548,21 +1518,25 @@ function ink(alpha = 1) {
   return S.isDark ? `rgba(4,16,46,${alpha})` : `rgba(255,253,248,${alpha})`;
 }
 function inkMid(alpha = 1) {
-  return S.isDark ? `rgba(22,39,84,${alpha})` : `rgba(234,226,212,${alpha})`;
+  return S.isDark ? `rgba(22,39,84,${alpha})` : `rgba(231,238,244,${alpha})`;
 }
 
 function buildCSS(theme) {
   const isDark = theme.isDark;
   return `
-    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Noto+Serif+Hebrew:wght@300;400;600;700&display=swap');
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 
     body {
-      background: ${theme.bg};
+      background-color: ${theme.bg};
+      background-image: ${isDark
+        ? "linear-gradient(180deg, #123F80 0px, #0B2F66 380px)"
+        : "linear-gradient(180deg, #FBE6CF 0px, #F9EEDD 220px, #F7F3EA 460px)"};
+      background-repeat: no-repeat;
+      background-attachment: scroll;
       color: ${theme.text};
-      font-family: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       min-height: 100vh;
       transition: background 0.4s ease, color 0.4s ease;
       -webkit-font-smoothing: antialiased;
@@ -1575,8 +1549,7 @@ function buildCSS(theme) {
     ::-webkit-scrollbar-thumb { background: ${theme.goldBorder}; border-radius: 2px; }
 
     /* Font classes */
-    .jakarta   { font-family: 'Space Grotesk', 'Inter', sans-serif; letter-spacing: -0.01em; }
-    .cinzel    { font-family: 'Cinzel', Georgia, serif; }
+    .cinzel    { font-family: 'Playfair Display', Georgia, serif; }
     .hebrew    { font-family: 'Noto Serif Hebrew', 'Frank Ruhl Libre', serif; direction: rtl; }
     .inter     { font-family: 'Inter', sans-serif; }
 
@@ -1634,6 +1607,7 @@ function buildCSS(theme) {
       background-clip: text;
       animation: shimmer 3s linear infinite;
     }
+    ${isDark ? "" : ".gold-shimmer { background: none; -webkit-text-fill-color: #082848; color: #082848; animation: none; }"}
 
     /* Today pulse */
     .today-ring { animation: pulseRing 2.5s ease infinite; }
@@ -1642,14 +1616,17 @@ function buildCSS(theme) {
     .flame { animation: flameDance 1.8s ease-in-out infinite; transform-origin: bottom center; }
 
     /* Mobile bottom nav */
-    @media (max-width: 1099px) {
+    .mobile-header { display: none; }
+    @media (max-width: 768px) {
       .desktop-nav { display: none !important; }
       .mobile-bottom-nav { display: flex !important; }
-      body { padding-bottom: 76px; }
+      .mobile-header { display: flex !important; }
+      body { padding-bottom: 84px; }
     }
-    @media (min-width: 1100px) {
+    @media (min-width: 769px) {
       .mobile-bottom-nav { display: none !important; }
     }
+    h1, h2, h3 { font-weight: 700; }
 
     /* Date input */
     input[type="date"] { color-scheme: ${isDark ? "dark" : "light"}; }
@@ -1659,7 +1636,7 @@ function buildCSS(theme) {
     }
 
     /* Tap highlight */
-    * { -webkit-tap-highlight-color: rgba(212,175,55,0.15); }
+    * { -webkit-tap-highlight-color: rgba(212,148,20,0.18); }
 
     /* Focus */
     button:focus-visible, input:focus-visible {
@@ -1683,6 +1660,8 @@ function Icon({ name, size = 20, color, strokeWidth = 1.6 }) {
   const c = color || S.gold;
   const s = { width: size, height: size, flexShrink: 0 };
   const paths = {
+    home:     <><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></>,
+    grid:     <><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></>,
     calendar: <><rect x="3" y="4" width="18" height="18" rx="3" ry="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>,
     convert:  <><path d="M7 16V4m0 0L4 7m3-3l3 3"/><path d="M17 8v12m0 0l3-3m-3 3l-3-3"/></>,
     scroll:   <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>,
@@ -1702,7 +1681,6 @@ function Icon({ name, size = 20, color, strokeWidth = 1.6 }) {
     locate:   <><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></>,
     tribe:    <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>,
     check:    <><polyline points="20 6 9 17 4 12"/></>,
-    download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></>,
   };
   return (
     <svg style={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
@@ -1836,8 +1814,8 @@ function PInput({ value, onChange, placeholder, type = "text" }) {
 function PButton({ children, onClick, disabled, variant = "primary", icon, fullWidth }) {
   const styles = {
     primary: {
-      background: `linear-gradient(135deg, ${S.gold} 0%, ${S.goldLight} 100%)`,
-      color: "#0A1B45", border: "none",
+      background: S.fill,
+      color: S.onFill, border: "none",
       boxShadow: `0 4px 20px ${S.goldGlow}`,
     },
     ghost: {
@@ -1867,7 +1845,7 @@ function PButton({ children, onClick, disabled, variant = "primary", icon, fullW
       onMouseEnter={e => { if (!disabled) e.currentTarget.style.transform = "translateY(-1px)"; }}
       onMouseLeave={e => { e.currentTarget.style.transform = "none"; }}
     >
-      {icon && <Icon name={icon} size={15} color={variant === "primary" ? "#0A1B45" : S.goldLight} strokeWidth={2} />}
+      {icon && <Icon name={icon} size={15} color={variant === "primary" ? S.onFill : S.goldLight} strokeWidth={2} />}
       {children}
     </button>
   );
@@ -1895,20 +1873,16 @@ function Card({ children, style = {}, onClick }) {
 function MenorahLogo({ size = 44, glow = true }) {
   return (
     <img
-      src="/moedim-logo.png"
-      alt="Moedim360"
+      src="/icon-192.png"
+      alt="Moedim 360"
       width={size}
       height={size}
       style={{
-        width: size,
-        height: size,
-        borderRadius: Math.max(6, size * 0.22),
-        objectFit: "cover",
+        borderRadius: size * 0.21,
+        filter: glow ? `drop-shadow(0 0 8px rgba(212,175,55,0.6))` : "none",
         flexShrink: 0,
+        objectFit: "cover",
         display: "block",
-        filter: glow
-          ? "drop-shadow(0 6px 18px rgba(212,175,55,0.35)) drop-shadow(0 2px 6px rgba(0,0,0,0.35))"
-          : "drop-shadow(0 2px 6px rgba(0,0,0,0.25))",
       }}
     />
   );
@@ -1930,12 +1904,22 @@ const LANGUAGES = [
 
 const T = {
   // ── Navegação ──────────────────────────────────────
+  nav_home:       { pt:"Início", en:"Home", es:"Inicio", fr:"Accueil", de:"Start", he:"בַּיִת", ru:"Главная" },
+  nav_explore:    { pt:"Explorar", en:"Explore", es:"Explorar", fr:"Explorer", de:"Entdecken", he:"גִּלּוּי", ru:"Ещё" },
+  nav_tribes:     { pt:"Tribos", en:"Tribes", es:"Tribus", fr:"Tribus", de:"Stämme", he:"שְׁבָטִים", ru:"Колена" },
+  exploreSub:     { pt:"Tudo o que o Moedim360 oferece", en:"Everything Moedim360 offers", es:"Todo lo que ofrece Moedim360", fr:"Tout ce que Moedim360 propose", de:"Alles, was Moedim360 bietet", he:"כָּל מָה שֶׁ-Moedim360 מַצִּיעַ", ru:"Всё, что предлагает Moedim360" },
+  tribesSub:      { pt:"As 12 tribos de Israel: mês, pedra do Hoshen e bênção de cada uma", en:"The 12 tribes of Israel: month, Hoshen stone and blessing of each", es:"Las 12 tribus de Israel: mes, piedra del Hoshen y bendición de cada una", fr:"Les 12 tribus d'Israël : mois, pierre du Hoshen et bénédiction de chacune", de:"Die 12 Stämme Israels: Monat, Hoschen-Stein und Segen eines jeden", he:"י״ב שִׁבְטֵי יִשְׂרָאֵל: חֹדֶשׁ, אֶבֶן הַחֹשֶׁן וּבְרָכָה", ru:"12 колен Израиля: месяц, камень Хошена и благословение каждого" },
+  monthN:         { pt:"Mês {n}", en:"Month {n}", es:"Mes {n}", fr:"Mois {n}", de:"Monat {n}", he:"חֹדֶשׁ {n}", ru:"Месяц {n}" },
+  biblicalMonth:  { pt:"Mês bíblico", en:"Biblical month", es:"Mes bíblico", fr:"Mois biblique", de:"Biblischer Monat", he:"חֹדֶשׁ מִקְרָאִי", ru:"Библейский месяц" },
+  tribeOfMonth:   { pt:"Tribo do mês", en:"Tribe of the month", es:"Tribu del mes", fr:"Tribu du mois", de:"Stamm des Monats", he:"שֵׁבֶט הַחֹדֶשׁ", ru:"Колено месяца" },
+  stoneLabel:     { pt:"Pedra do Hoshen", en:"Hoshen stone", es:"Piedra del Hoshen", fr:"Pierre du Hoshen", de:"Hoschen-Stein", he:"אֶבֶן הַחֹשֶׁן", ru:"Камень Хошена" },
+  shabatTimes:    { pt:"Ver horários do Shabat", en:"See Shabbat times", es:"Ver horarios del Shabat", fr:"Voir les horaires du Shabbat", de:"Schabbat-Zeiten ansehen", he:"זְמַנֵּי שַׁבָּת", ru:"Время субботы" },
   nav_calendar:   { pt:"Calendário",   en:"Calendar",   es:"Calendario",  fr:"Calendrier",  de:"Kalender",    he:"לוּחַ",          ru:"Календарь" },
   nav_converter:  { pt:"Conversor",    en:"Converter",  es:"Conversor",   fr:"Convertir",   de:"Konverter",   he:"המרה",           ru:"Конвертер" },
   nav_parasha:    { pt:"Parashah",     en:"Parashah",   es:"Parashah",    fr:"Parashah",    de:"Parashah",    he:"פָּרָשָׁה",      ru:"Парашат" },
   nav_shabat:     { pt:"Shabat",       en:"Shabbat",    es:"Shabat",      fr:"Shabbat",     de:"Schabbat",    he:"שַׁבָּת",        ru:"Шаббат" },
   nav_feasts:     { pt:"Festas",       en:"Feasts",     es:"Fiestas",     fr:"Fêtes",       de:"Feste",       he:"מוֹעֲדִים",     ru:"Праздники" },
-  nav_moon:       { pt:"Lua Nova",     en:"New Moon",   es:"Luna Nueva",  fr:"Nouvelle Lune",de:"Neumond",    he:"רֹאשׁ חֹדֶשׁ",  ru:"Новолуние" },
+  nav_moon:       { pt:"Rosh Chodesh",     en:"Rosh Chodesh",   es:"Rosh Chodesh",  fr:"Roch Hodech",de:"Rosch Chodesch",    he:"רֹאשׁ חֹדֶשׁ",  ru:"Рош Ходеш" },
   nav_verse:      { pt:"Versículo",    en:"Verse",      es:"Versículo",   fr:"Verset",      de:"Vers",        he:"פָּסוּק",        ru:"Стих" },
   nav_learn:      { pt:"Aprender",     en:"Learn",      es:"Aprender",    fr:"Apprendre",   de:"Lernen",      he:"לִלְמֹד",       ru:"Учиться" },
   nav_settings:   { pt:"Config.",      en:"Settings",   es:"Config.",     fr:"Paramètres",  de:"Einstellungen",he:"הגדרות",       ru:"Настройки" },
@@ -1980,7 +1964,7 @@ const T = {
   fall:           { pt:"Outono",    en:"Fall",   es:"Otoño",     fr:"Automne",   de:"Herbst",  he:"סְתָיו",  ru:"Осень" },
   other:          { pt:"Outras",    en:"Other",  es:"Otras",     fr:"Autres",    de:"Andere",  he:"אֲחֵרוֹת", ru:"Другие" },
   // ── Rosh Chodesh ───────────────────────────────────
-  newMoon:        { pt:"Lua Nova",    en:"New Moon",   es:"Luna Nueva",   fr:"Nouvelle Lune", de:"Neumond",   he:"רֹאשׁ חֹדֶשׁ", ru:"Новолуние" },
+  newMoon:        { pt:"Rosh Chodesh",    en:"Rosh Chodesh",   es:"Rosh Chodesh",   fr:"Roch Hodech", de:"Rosch Chodesch",   he:"רֹאשׁ חֹדֶשׁ", ru:"Рош Ходеш" },
   moonPhase:      { pt:"Fase Lunar", en:"Moon Phase", es:"Fase Lunar",   fr:"Phase Lunaire", de:"Mondphase", he:"שְׁלַב הַיָּרֵחַ", ru:"Фаза луны" },
   // ── Versículo ──────────────────────────────────────
   dailyVerse:     { pt:"Versículo Diário", en:"Daily Verse", es:"Versículo Diario", fr:"Verset Quotidien", de:"Tagesvers", he:"פָּסוּק יוֹמִי", ru:"Стих дня" },
@@ -2107,8 +2091,8 @@ const T = {
   categoryOther:     { pt:"Outras", en:"Other", es:"Otras", fr:"Autres", de:"Andere", he:"אֲחֵרוֹת", ru:"Другие" },
 
   // ── Rosh Chodesh page ──────────────────────────────────────────────
-  roshChodeshTitle:  { pt:"🌙 Lua Nova", en:"🌙 New Moon", es:"🌙 Luna Nueva", fr:"🌙 Nouvelle Lune", de:"🌙 Neumond", he:"🌙 רֹאשׁ חֹדֶשׁ", ru:"🌙 Новолуние" },
-  roshChodeshSub:    { pt:"Rosh Chodesh — O Início de Cada Mês Hebraico", en:"Rosh Chodesh — The Start of Each Hebrew Month", es:"Rosh Chodesh — El Inicio de Cada Mes Hebreo", fr:"Rosh Chodesh — Le Début de Chaque Mois Hébraïque", de:"Rosch Chodesch — Der Beginn jedes hebräischen Monats", he:"רֹאשׁ חֹדֶשׁ — תְּחִלַּת כָּל חֹדֶשׁ עִבְרִי", ru:"Рош Ходеш — начало каждого еврейского месяца" },
+  roshChodeshTitle:  { pt:"🌙 Rosh Chodesh", en:"🌙 Rosh Chodesh", es:"🌙 Rosh Chodesh", fr:"🌙 Roch Hodech", de:"🌙 Rosch Chodesch", he:"🌙 רֹאשׁ חֹדֶשׁ", ru:"🌙 Рош Ходеш" },
+  roshChodeshSub:    { pt:"Lua Nova — o Início de Cada Mês Hebraico", en:"New Moon — the Start of Each Hebrew Month", es:"Luna Nueva — el Inicio de Cada Mes Hebreo", fr:"Nouvelle Lune — le Début de Chaque Mois Hébraïque", de:"Neumond — der Beginn jedes hebräischen Monats", he:"מוֹלָד הַלְּבָנָה — תְּחִלַּת כָּל חֹדֶשׁ עִבְרִי", ru:"Новолуние — начало каждого еврейского месяца" },
   cycleDay:          { pt:"Dia {n} do ciclo lunar", en:"Day {n} of the lunar cycle", es:"Día {n} del ciclo lunar", fr:"Jour {n} du cycle lunaire", de:"Tag {n} des Mondzyklus", he:"יוֹם {n} בַּמַּחֲזוֹר הַיָּרֵחִי", ru:"День {n} лунного цикла" },
   daysSinceNewMoon:  { pt:"dias desde a Lua Nova", en:"days since New Moon", es:"días desde la Luna Nueva", fr:"jours depuis la Nouvelle Lune", de:"Tage seit Neumond", he:"יָמִים מֵראשׁ חֹדֶשׁ", ru:"дней с новолуния" },
   todayLabel2:       { pt:"Hoje:", en:"Today:", es:"Hoy:", fr:"Aujourd'hui:", de:"Heute:", he:"הַיּוֹם:", ru:"Сегодня:" },
@@ -2197,7 +2181,7 @@ const T = {
   savedBadge:        { pt:"Salvo", en:"Saved", es:"Guardado", fr:"Enregistré", de:"Gespeichert", he:"נִשְׁמַר", ru:"Сохранено" },
   enableAllBtn:      { pt:"Ativar todas", en:"Enable all", es:"Activar todas", fr:"Activer tout", de:"Alle aktivieren", he:"הַפְעֵל הַכֹּל", ru:"Включить все" },
   disableAllBtn:     { pt:"Desativar todas", en:"Disable all", es:"Desactivar todas", fr:"Désactiver tout", de:"Alle deaktivieren", he:"כַּבֵּה הַכֹּל", ru:"Выключить все" },
-  aboutApp:          { pt:"✡ Sobre o Calendário Moedim360", en:"✡ About the Moedim360 Calendar", es:"✡ Sobre el Calendario Moedim360", fr:"✡ À Propos du Calendrier Moedim360", de:"✡ Über den Moedim360-Kalender", he:"✡ אוֹדוֹת לוּחַ מוֹעֲדִים", ru:"✡ О календаре Моэдим360" },
+  aboutApp:          { pt:"✡ Sobre o Calendário Moedim 360", en:"✡ About the Moedim 360 Calendar", es:"✡ Sobre el Calendario Moedim 360", fr:"✡ À Propos du Calendrier Moedim 360", de:"✡ Über den Moedim 360-Kalender", he:"✡ אוֹדוֹת לוּחַ מוֹעֲדִים 360", ru:"✡ О календаре Моэдим360" },
 
   // ── Textos de notificações (NOTIF_DEFS) ────────────────────────────
   notif_shabat_label:   { pt:"Shabat", en:"Shabbat", es:"Shabat", fr:"Chabbat", de:"Schabbat", he:"שַׁבָּת", ru:"Шаббат" },
@@ -2224,8 +2208,6 @@ const T = {
   testNowBtn:        { pt:"Testar agora", en:"Test now", es:"Probar ahora", fr:"Tester maintenant", de:"Jetzt testen", he:"בְּדֹק עַכְשָׁו", ru:"Проверить сейчас" },
   blockedHint:       { pt:"Bloqueado — habilite nas configurações do navegador", en:"Blocked — enable in browser settings", es:"Bloqueado — habilita en la configuración del navegador", fr:"Bloqué — activez dans les paramètres du navigateur", de:"Blockiert — in den Browsereinstellungen aktivieren", he:"חָסוּם — הַפְעֵל בְּהַגְדְּרוֹת הַדְּפַדְפָן", ru:"Заблокировано — включите в настройках браузера" },
   enableAboveHint:   { pt:"Ative as notificações acima para configurar", en:"Enable notifications above to configure", es:"Activa las notificaciones arriba para configurar", fr:"Activez les notifications ci-dessus pour configurer", de:"Aktiviere die Benachrichtigungen oben zum Konfigurieren", he:"הַפְעֵל אֶת הַהוֹדָעוֹת לְמַעְלָה כְּדֵי לְהַגְדִּיר", ru:"Включите уведомления выше для настройки" },
-  enableAllBtn:      { pt:"Ativar todas", en:"Enable all", es:"Activar todas", fr:"Activer tout", de:"Alle aktivieren", he:"הַפְעֵל הַכֹּל", ru:"Включить все" },
-  disableAllBtn:     { pt:"Desativar todas", en:"Disable all", es:"Desactivar todas", fr:"Désactiver tout", de:"Alle deaktivieren", he:"כַּבֵּה הַכֹּל", ru:"Выключить все" },
   encountersEternal: { pt:"Encontros Marcados pelo Eterno", en:"Appointed Encounters with the Eternal", es:"Encuentros Señalados por el Eterno", fr:"Rencontres Fixées par l'Éternel", de:"Festgesetzte Begegnungen mit dem Ewigen", he:"מוֹעֲדִים קְבוּעִים עִם הַנִּצְחִי", ru:"Назначенные встречи с Вечным" },
   featCalendar:      { pt:"Hebraico + gregoriano", en:"Hebrew + Gregorian", es:"Hebreo + gregoriano", fr:"Hébreu + grégorien", de:"Hebräisch + gregorianisch", he:"עִבְרִי + גְּרֵגוֹרְיָאנִי", ru:"Еврейский + григорианский" },
   featConverter:     { pt:"Com tribos de Israel", en:"With tribes of Israel", es:"Con tribus de Israel", fr:"Avec les tribus d'Israël", de:"Mit Stämmen Israels", he:"עִם שִׁבְטֵי יִשְׂרָאֵל", ru:"С коленами Израиля" },
@@ -2237,14 +2219,12 @@ const T = {
   featSettings:      { pt:"Tema + notificações", en:"Theme + notifications", es:"Tema + notificaciones", fr:"Thème + notifications", de:"Thema + Benachrichtigungen", he:"נוֹשֵׂא + הוֹדָעוֹת", ru:"Тема + уведомления" },
 
   close:             { pt:"Fechar", en:"Close", es:"Cerrar", fr:"Fermer", de:"Schließen", he:"סְגֹר", ru:"Закрыть" },
-  installApp:        { pt:"Instalar Moedim360", en:"Install Moedim360", es:"Instalar Moedim360", fr:"Installer Moedim360", de:"Moedim360 installieren", he:"הַתְקֵן אֶת מוֹעֲדִים", ru:"Установить Моэдим360" },
+  installApp:        { pt:"Instalar Moedim 360", en:"Install Moedim 360", es:"Instalar Moedim 360", fr:"Installer Moedim 360", de:"Moedim 360 installieren", he:"הַתְקֵן אֶת מוֹעֲדִים 360", ru:"Установить Моэдим360" },
   offlineAccess:     { pt:"Acesse offline a qualquer momento", en:"Access offline anytime", es:"Accede sin conexión en cualquier momento", fr:"Accédez hors ligne à tout moment", de:"Jederzeit offline zugreifen", he:"גִּשׁ לְלֹא חִבּוּר בְּכָל עֵת", ru:"Доступ офлайн в любое время" },
   installBtn:        { pt:"Instalar", en:"Install", es:"Instalar", fr:"Installer", de:"Installieren", he:"הַתְקֵן", ru:"Установить" },
   addToHomeScreen:   { pt:"Adicionar à tela inicial", en:"Add to home screen", es:"Añadir a la pantalla de inicio", fr:"Ajouter à l'écran d'accueil", de:"Zum Startbildschirm hinzufügen", he:"הוֹסֵף לְמַסֵּך הַבַּיִת", ru:"Добавить на главный экран" },
   installIosHint:    { pt:"Toque em Compartilhar e depois 'Adicionar à Tela de Início'", en:"Tap Share then 'Add to Home Screen'", es:"Toca Compartir y luego 'Añadir a pantalla de inicio'", fr:"Appuyez sur Partager puis 'Ajouter à l'écran d'accueil'", de:"Tippen Sie auf Teilen und dann 'Zum Startbildschirm hinzufügen'", he:"הַקֵּשׁ עַל שַׁתֵּף וְאַחַר כָּךְ 'הוֹסֵף לְמַסֵּך הַבַּיִת'", ru:"Нажмите Поделиться, затем 'Добавить на главный экран'" },
   installDesktopHint:{ pt:"No menu do Chrome, Edge ou Samsung Internet, toque em 'Instalar aplicativo' ou 'Adicionar à tela inicial'", en:"In the Chrome, Edge, or Samsung Internet menu, tap 'Install app' or 'Add to Home screen'", es:"En el menú de Chrome, Edge o Samsung Internet, toca 'Instalar aplicación' o 'Añadir a pantalla de inicio'", fr:"Dans le menu de Chrome, Edge ou Samsung Internet, appuyez sur 'Installer l'application' ou 'Ajouter à l'écran d'accueil'", de:"Tippen Sie im Menü von Chrome, Edge oder Samsung Internet auf 'App installieren' oder 'Zum Startbildschirm hinzufügen'", he:"בתפריט של Chrome, Edge או Samsung Internet, הקש על 'התקנת אפליקציה' או 'הוספה למסך הבית'", ru:"В меню Chrome, Edge или Samsung Internet нажмите 'Установить приложение' или 'Добавить на главный экран'" },
-
-
   notifFeastsTitle:  { pt:"Notificações de Festas", en:"Feast Notifications", es:"Notificaciones de Fiestas", fr:"Notifications de Fêtes", de:"Fest-Benachrichtigungen", he:"הוֹדָעוֹת מוֹעֲדִים", ru:"Уведомления о праздниках" },
   notifFeastsDesc:   { pt:"Receba alertas sobre as festas bíblicas próximas", en:"Get alerts about upcoming biblical feasts", es:"Recibe alertas sobre las próximas fiestas bíblicas", fr:"Recevez des alertes sur les fêtes bibliques à venir", de:"Erhalte Benachrichtigungen über bevorstehende biblische Feste", he:"קַבֵּל הַתְרָאוֹת עַל מוֹעֲדִים מִקְרָאִיִּים קְרוֹבִים", ru:"Получайте уведомления о предстоящих библейских праздниках" },
   blockedInSettings: { pt:"Bloqueado nas configurações", en:"Blocked in settings", es:"Bloqueado en la configuración", fr:"Bloqué dans les paramètres", de:"In den Einstellungen blockiert", he:"חָסוּם בַּהַגְדָּרוֹת", ru:"Заблокировано в настройках" },
@@ -2282,175 +2262,174 @@ function getWeekdays(lang) {
 }
 
 const TABS = [
+  { id: "home",        tKey: "nav_home",      icon: "home"      },
   { id: "calendar",    tKey: "nav_calendar",  icon: "calendar"  },
-  { id: "converter",   tKey: "nav_converter", icon: "convert"   },
-  { id: "parasha",     tKey: "nav_parasha",   icon: "scroll"    },
-  { id: "shabat",      tKey: "nav_shabat",    icon: "candle"    },
   { id: "feasts",      tKey: "nav_feasts",    icon: "star"      },
+  { id: "parasha",     tKey: "nav_parasha",   icon: "scroll"    },
+  { id: "explore",     tKey: "nav_explore",   icon: "grid"      },
+  { id: "converter",   tKey: "nav_converter", icon: "convert"   },
+  { id: "tribes",      tKey: "nav_tribes",    icon: "tribe"     },
+  { id: "learn",       tKey: "nav_learn",     icon: "calendar"  },
+  { id: "shabat",      tKey: "nav_shabat",    icon: "candle"    },
   { id: "roshchodesh", tKey: "nav_moon",      icon: "moon"      },
   { id: "verse",       tKey: "nav_verse",     icon: "book"      },
-  { id: "learn",       tKey: "nav_learn",     icon: "tribe"     },
   { id: "settings",    tKey: "nav_settings",  icon: "settings"  },
 ];
+const MAIN_TAB_IDS = ["home", "calendar", "feasts", "parasha", "explore"];
+const MAIN_TABS   = MAIN_TAB_IDS.map(id => TABS.find(x => x.id === id));
+
+// Logo oficial Moedim360 (fundo transparente — usar sobre superfícies claras)
+function BrandLogo({ height = 48, style = {} }) {
+  return (
+    <img src={LOGO_URL} alt="Moedim360 — Conectando você às Festas do Senhor"
+      style={{ height, width: "auto", display: "block", borderRadius: Math.round(height * 0.18), ...style }} />
+  );
+}
 
 function Navigation({ active, setActive, lang, setLang }) {
   const t = useT(lang);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const visibleTabs = TABS.slice(0, 5);   // bottom nav shows first 5
-  const moreTabs    = TABS.slice(5);       // rest in "More" menu
+  const current = MAIN_TAB_IDS.includes(active) ? active : "explore";
 
   return (
     <>
-      {/* ── DESKTOP TOP NAV ── */}
-      <nav className="desktop-nav" style={{
-        position: "sticky", top: 0, zIndex: 200,
-        background: S.navBg,
-        backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-        borderBottom: `1px solid ${S.navBorder}`,
+      {/* ── CABEÇALHO MOBILE: logo + configurações ── */}
+      <header className="mobile-header" style={{
+        position: "sticky", top: 0, zIndex: 150,
+        background: S.hdrBg, borderBottom: `1px solid ${S.divider}`,
+        alignItems: "center", justifyContent: "space-between",
+        padding: "4px 14px", paddingTop: "calc(4px + env(safe-area-inset-top, 0px))",
       }}>
-        {/* gold accent line top */}
-        <div style={{ height: 2, background: `linear-gradient(90deg, transparent, ${S.gold}, ${S.goldLight}, ${S.gold}, transparent)` }} />
-        <div style={{ maxWidth: 1100, margin: "0 auto", padding: "0 24px",
-          display: "flex", alignItems: "center", justifyContent: "space-between", height: 64 }}>
-          {/* Brand */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }}
-            onClick={() => setActive("calendar")}>
-            <MenorahLogo size={52} />
+        <button onClick={() => setActive("home")} aria-label="Moedim360"
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+          <BrandLogo height={60} />
+        </button>
+        <button onClick={() => setActive("settings")} aria-label={t("nav_settings")} style={{
+          width: 44, height: 44, borderRadius: 22, cursor: "pointer",
+          background: active === "settings" ? S.fill : "#FFFDF8",
+          border: "1px solid rgba(8,40,72,0.12)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}>
+          <Icon name="settings" size={22} color="#082848" strokeWidth={1.8} />
+        </button>
+      </header>
+
+      {/* ── NAVEGAÇÃO DESKTOP ── */}
+      <div className="desktop-nav" style={{ position: "sticky", top: 0, zIndex: 200 }}>
+        <div style={{ background: S.hdrBg, borderBottom: `1px solid ${S.divider}` }}>
+          <div style={{ maxWidth: 1100, margin: "0 auto", padding: "6px 24px",
+            display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <button onClick={() => setActive("home")} aria-label="Moedim360"
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+              <BrandLogo height={68} />
+            </button>
+            <button onClick={() => setActive("settings")} aria-label={t("nav_settings")} style={{
+              height: 44, padding: "0 16px", borderRadius: 22, cursor: "pointer",
+              background: active === "settings" ? S.fill : "transparent",
+              border: `1px solid ${S.divider}`, color: active === "settings" ? S.onFill : "#082848",
+              display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600,
+              fontFamily: "'Inter', sans-serif",
+            }}>
+              <Icon name="settings" size={18} color={active === "settings" ? S.onFill : "#082848"} strokeWidth={1.8} />
+              {t("nav_settings")}
+            </button>
           </div>
-          {/* Desktop tabs */}
-          <div style={{ display: "flex", gap: 2, overflowX: "auto", minWidth: 0 }}>
-            {TABS.map(tab => {
-              const isActive = active === tab.id;
+        </div>
+        <nav style={{ background: S.navBg, borderBottom: `2px solid ${S.fill}` }}>
+          <div style={{ maxWidth: 1100, margin: "0 auto", padding: "0 24px", display: "flex", gap: 4 }}>
+            {MAIN_TABS.map(tab => {
+              const on = current === tab.id;
               return (
-                <button key={tab.id} onClick={() => setActive(tab.id)} style={{
-                  background: isActive ? S.goldBg : "transparent",
-                  border: `1px solid ${isActive ? S.goldBorder : "transparent"}`,
-                  color: isActive ? S.goldLight : S.textMuted,
-                  borderRadius: 10, padding: "7px 13px",
-                  fontSize: 12, fontWeight: 600, cursor: "pointer",
-                  display: "flex", alignItems: "center", gap: 6,
-                  transition: "all 0.18s ease", letterSpacing: "0.01em",
+                <button key={tab.id} onClick={() => setActive(tab.id)} aria-current={on ? "page" : undefined} style={{
+                  background: on ? "rgba(212,148,20,0.16)" : "transparent",
+                  border: "none", borderBottom: `3px solid ${on ? S.fill : "transparent"}`,
+                  color: on ? S.navTextActive : S.navText,
+                  padding: "0 22px", minHeight: 52, fontSize: 15, fontWeight: 600, cursor: "pointer",
+                  display: "flex", alignItems: "center", gap: 8,
                   fontFamily: "'Inter', sans-serif",
                 }}>
-                  <Icon name={tab.icon} size={14} color={isActive ? S.goldLight : S.textMuted} strokeWidth={isActive ? 2 : 1.5} />
+                  <Icon name={tab.icon} size={18} color={on ? S.navTextActive : S.navText} strokeWidth={on ? 2 : 1.7} />
                   {t(tab.tKey)}
                 </button>
               );
             })}
           </div>
-        </div>
-      </nav>
+        </nav>
+      </div>
 
-      {/* ── MOBILE BOTTOM NAV ── */}
+      {/* ── NAVEGAÇÃO INFERIOR (MOBILE) ── */}
       <nav className="mobile-bottom-nav" style={{
         position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 200,
-        background: S.navBg,
-        backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-        borderTop: `1px solid ${S.navBorder}`,
+        background: S.navBg, borderTop: `2px solid ${S.fill}`,
         display: "flex", alignItems: "stretch",
         paddingBottom: "env(safe-area-inset-bottom, 0)",
       }}>
-        {/* gold accent line top */}
-        <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 1,
-          background: `linear-gradient(90deg, transparent, ${S.gold}88, ${S.goldLight}88, ${S.gold}88, transparent)` }} />
-
-        {visibleTabs.map(tab => {
-          const isActive = active === tab.id;
+        {MAIN_TABS.map(tab => {
+          const on = current === tab.id;
           return (
-            <button key={tab.id} onClick={() => setActive(tab.id)} style={{
-              flex: 1, background: "none", border: "none",
+            <button key={tab.id} onClick={() => setActive(tab.id)} aria-current={on ? "page" : undefined} style={{
+              flex: 1, background: "none", border: "none", minHeight: 62,
               display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-              gap: 3, padding: "10px 2px 8px", cursor: "pointer",
-              position: "relative",
+              gap: 4, padding: "8px 2px", cursor: "pointer", position: "relative",
             }}>
-              {/* active indicator */}
-              {isActive && (
-                <div style={{
-                  position: "absolute", top: 0, left: "50%", transform: "translateX(-50%)",
-                  width: 28, height: 2, borderRadius: 2,
-                  background: `linear-gradient(90deg, ${S.gold}, ${S.goldLight})`,
-                }} />
-              )}
-              <div style={{
-                width: 36, height: 36, borderRadius: 10,
-                background: isActive ? S.goldBg : "transparent",
-                border: `1px solid ${isActive ? S.goldBorder : "transparent"}`,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                transition: "all 0.18s ease",
-              }}>
-                <Icon name={tab.icon} size={18}
-                  color={isActive ? S.goldLight : S.textMuted}
-                  strokeWidth={isActive ? 2 : 1.5} />
-              </div>
-              <span style={{
-                fontSize: 9, fontWeight: 700, letterSpacing: "0.03em",
-                color: isActive ? S.goldLight : S.textMuted,
-                fontFamily: "'Inter', sans-serif",
-                textTransform: "uppercase",
-              }}>{t(tab.tKey)}</span>
+              {on && <div style={{ position: "absolute", top: 0, left: "50%", transform: "translateX(-50%)",
+                width: 32, height: 3, borderRadius: "0 0 3px 3px", background: S.fill }} />}
+              <Icon name={tab.icon} size={24} color={on ? S.navTextActive : S.navText} strokeWidth={on ? 2.1 : 1.7} />
+              <span style={{ fontSize: 11, fontWeight: on ? 700 : 600, letterSpacing: "0.01em",
+                color: on ? S.navTextActive : S.navText, fontFamily: "'Inter', sans-serif" }}>{t(tab.tKey)}</span>
             </button>
           );
         })}
-
-        {/* More button */}
-        <button onClick={() => setMenuOpen(o => !o)} style={{
-          flex: 1, background: "none", border: "none",
-          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-          gap: 3, padding: "10px 2px 8px", cursor: "pointer", position: "relative",
-        }}>
-          <div style={{
-            width: 36, height: 36, borderRadius: 10,
-            background: moreTabs.some(t => t.id === active) ? S.goldBg : "transparent",
-            border: `1px solid ${moreTabs.some(t => t.id === active) ? S.goldBorder : "transparent"}`,
-            display: "flex", alignItems: "center", justifyContent: "center",
-          }}>
-            <Icon name="settings" size={18}
-              color={moreTabs.some(t => t.id === active) ? S.goldLight : S.textMuted}
-              strokeWidth={1.5} />
-          </div>
-          <span style={{ fontSize: 9, fontWeight: 700, color: S.textMuted,
-            fontFamily: "'Inter', sans-serif", textTransform: "uppercase" }}>{t("more")}</span>
-        </button>
-
-        {/* More menu popup */}
-        {menuOpen && (
-          <div className="slide-down" style={{
-            position: "fixed", bottom: 76, left: 16, right: 16, zIndex: 300,
-            background: S.navBg, backdropFilter: "blur(24px)",
-            border: `1px solid ${S.goldBorder}`, borderRadius: 20,
-            padding: 8, boxShadow: `0 -8px 40px rgba(0,0,0,0.4)`,
-          }}>
-            {moreTabs.map(tab => {
-              const isActive = active === tab.id;
-              return (
-                <button key={tab.id} onClick={() => { setActive(tab.id); setMenuOpen(false); }} style={{
-                  width: "100%", background: isActive ? S.goldBg : "transparent",
-                  border: "none", borderRadius: 12, padding: "12px 16px",
-                  display: "flex", alignItems: "center", gap: 12,
-                  color: isActive ? S.goldLight : S.textSub,
-                  cursor: "pointer", transition: "all 0.15s",
-                }}>
-                  <Icon name={tab.icon} size={20} color={isActive ? S.goldLight : S.textMuted} />
-                  <span style={{ fontSize: 14, fontWeight: 600, fontFamily: "'Inter', sans-serif" }}>{t(tab.tKey)}</span>
-                  {isActive && <Icon name="check" size={16} color={S.gold} style={{ marginLeft: "auto" }} />}
-                </button>
-              );
-            })}
-            <div style={{ marginTop: 4, borderTop: `1px solid ${S.divider}`, paddingTop: 8 }}>
-              <button onClick={() => setMenuOpen(false)} style={{
-                width: "100%", background: "transparent", border: "none",
-                padding: "8px", color: S.textMuted, cursor: "pointer",
-                fontSize: 12, fontFamily: "'Inter', sans-serif",
-              }}>{t("close")}</button>
-            </div>
-          </div>
-        )}
       </nav>
     </>
   );
 }
 
 // ─── CALENDAR PAGE ────────────────────────────────────────────────────────────
+
+// Faixa sob o título do mês: meses hebraicos cobertos, número, tribo, significado e festas
+function CalendarMonthInfo({ year, month, lang = "pt" }) {
+  const infos = useMemo(() => {
+    const last = new Date(year, month, 0).getDate();
+    const seen = new Map();
+    for (const d of [1, 8, 15, 22, last]) {
+      const h = gregorianToHebrew(year, month, d);
+      const id = h.month;
+      if (!seen.has(id)) seen.set(id, h);
+    }
+    return [...seen.values()];
+  }, [year, month]);
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:8, padding:"12px 14px 4px" }}>
+      {infos.map(h => {
+        const id = h.month, base = Math.min(id, 12);
+        const hm = HEBREW_MONTHS[id - 1] || HEBREW_MONTHS[base - 1];
+        const tr = TRIBE_BY_MONTH[id];
+        const feasts = BIBLICAL_FEASTS.filter(f => feastMonthFor(f, h.year) === id);
+        return (
+          <div key={id} style={{ background:S.goldBg, border:`1px solid ${S.goldBorder}`, borderRadius:12, padding:"10px 12px" }}>
+            <div style={{ display:"flex", alignItems:"baseline", gap:8, flexWrap:"wrap" }}>
+              <span style={{ background:S.fill, color:S.onFill, fontSize:10, fontWeight:700, padding:"2px 8px", borderRadius:20 }}>
+                {id > 12 ? "12b" : id}
+              </span>
+              <span className="display-font" style={{ color:S.text, fontWeight:700, fontSize:15 }}>{hm.name}</span>
+              <span className="hebrew" style={{ color:S.gold, fontSize:19 }}>{hm.heb}</span>
+              <span style={{ color:S.textMuted, fontSize:12 }}>{h.year}</span>
+            </div>
+            <div style={{ color:S.textMuted, fontSize:12.5, marginTop:4, lineHeight:1.5 }}>
+              {hm.desc?.[lang] || hm.desc?.pt}
+              {tr && <> · {tr.symbol} {tr.tribe} · 💎 {stoneName(tr, lang)}</>}
+            </div>
+            {feasts.length > 0 && (
+              <div style={{ color:S.text, fontSize:12, marginTop:4 }}>
+                🕎 {feasts.map(f => f.name).join(" · ")}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function CalendarPage({ lang = "pt" }) {
   const t = useT(lang);
@@ -2531,7 +2510,6 @@ function CalendarPage({ lang = "pt" }) {
           borderRadius:"50%", border:`1px solid ${S.goldBorder}`, opacity:0.3, pointerEvents:"none" }}/>
         <div style={{ position:"absolute", top:-90, right:-70, width:280, height:280,
           borderRadius:"50%", border:`1px solid ${S.goldBorder}`, opacity:0.15, pointerEvents:"none" }}/>
-
 
         <div style={{ position:"relative", display:"flex", flexWrap:"wrap", gap:20, alignItems:"flex-start" }}>
           {/* Left: Hebrew date */}
@@ -2663,17 +2641,19 @@ function CalendarPage({ lang = "pt" }) {
           </button>
         </div>
 
+        <CalendarMonthInfo year={year} month={month} lang={lang} />
+
         {/* Weekday headers */}
         <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", padding:"10px 14px 0" }}>
           {weekdaysLoc.map((d,i) => (
-            <div key={d} style={{ textAlign:"center", fontSize:11, fontWeight:700,
+            <div key={d} style={{ textAlign:"center", fontSize:"clamp(13px,3.6vw,15px)", fontWeight:700,
               color: i===6 ? S.gold : S.textMuted,
-              letterSpacing:"0.06em", textTransform:"uppercase", paddingBottom:8 }}>{d}</div>
+              letterSpacing:"0.04em", textTransform:"uppercase", paddingBottom:8 }}>{d}</div>
           ))}
         </div>
 
         {/* Days */}
-        <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:2, padding:"0 14px 18px" }}>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:"clamp(2px,0.8vw,6px)", padding:"0 clamp(6px,2vw,14px) 18px" }}>
           {Array.from({length: firstDayOfWeek}).map((_,i) => <div key={`e${i}`}/>)}
           {days.map((di, idx) => {
             const isSat   = di.gregorianDate.getDay() === 6;
@@ -2685,11 +2665,11 @@ function CalendarPage({ lang = "pt" }) {
                 onClick={() => setSelDay(isSel ? null : di)}
                 className={isToday ? "today-ring" : ""}
                 style={{
-                  aspectRatio:"1", borderRadius:12, display:"flex", flexDirection:"column",
+                  aspectRatio:"1 / 1.15", borderRadius:12, display:"flex", flexDirection:"column",
                   alignItems:"center", justifyContent:"center", cursor:"pointer",
                   position:"relative", transition:"all 0.15s ease",
                   background: isToday
-                    ? `linear-gradient(135deg, ${S.gold}, ${S.goldLight})`
+                    ? `${S.fill}`
                     : isErev ? "rgba(212,175,55,0.07)"
                     : isSel ? S.goldBg
                     : di.hasFeast ? `${S.goldBg}`
@@ -2707,26 +2687,26 @@ function CalendarPage({ lang = "pt" }) {
                   isSel ? S.goldBg : di.hasFeast ? S.goldBg : isErev ? "rgba(212,175,55,0.07)" : isSat ? S.shabat : "transparent"; }}
               >
                 <span style={{
-                  fontSize: 14, fontWeight: 700, lineHeight: 1,
-                  color: isToday ? "#0A1B45" : S.text,
+                  fontSize: "clamp(22px,6.4vw,28px)", fontWeight: 700, lineHeight: 1,
+                  color: isToday ? S.onFill : S.text,
                   fontFamily: "'Inter', sans-serif",
                 }}>{di.gregorianDate.getDate()}</span>
                 <span style={{
-                  fontSize: 8, lineHeight: 1, marginTop: 2,
-                  color: isToday ? inkMid(0.75) : S.gold,
+                  fontSize: "clamp(11px,3.2vw,13px)", fontWeight: 600, lineHeight: 1, marginTop: 5,
+                  color: isToday ? S.onFill : S.gold,
                   fontFamily: "'Inter', sans-serif",
                 }}>
                   {di.hebrewDate.day} {di.hebrewDate.monthName.slice(0,3)}
                 </span>
                 {di.hasFeast && !isToday && (
-                  <div style={{ position:"absolute", top:3, right:3, width:5, height:5,
-                    borderRadius:"50%", background:S.goldLight,
+                  <div style={{ position:"absolute", top:4, right:4, width:8, height:8,
+                    borderRadius:"50%", background:S.fill,
                     boxShadow:`0 0 4px ${S.gold}` }} />
                 )}
                 {isErev && !isToday && (
                   <div style={{
-                    position:"absolute", top:2, left:3,
-                    fontSize:8, lineHeight:1, opacity:0.7,
+                    position:"absolute", top:3, left:4,
+                    fontSize:11, lineHeight:1, opacity:0.8,
                   }}>🌙</div>
                 )}
               </div>
@@ -2773,15 +2753,15 @@ function CalendarPage({ lang = "pt" }) {
         <div style={{ padding:"12px 22px 16px", borderTop:`1px solid ${S.divider}`,
           display:"flex", gap:20, flexWrap:"wrap" }}>
           {[
-            [S.gold,                     t("legendToday")],
-            [S.goldLight,                t("legendFeast")],
-            [`${S.gold}55`,              t("legendShabat")],
+            [S.fill,                     t("legendToday")],
+            [S.fill,                     t("legendFeast")],
+            ["rgba(212,148,20,0.35)",     t("legendShabat")],
             ["rgba(212,175,55,0.30)",    t("legendErev")],
           ].map(([c,l]) => (
             <div key={l} style={{ display:"flex", alignItems:"center", gap:6 }}>
-              <div style={{ width:10, height:10, borderRadius:3, background:c,
+              <div style={{ width:12, height:l===t("legendFeast")?8:12, ...(l===t("legendFeast")?{width:8}:{}), borderRadius:l===t("legendFeast")?"50%":4, background:c,
                 border: (l.includes("Erev")||l.includes("עֶרֶב")) ? "1px solid rgba(212,175,55,0.5)" : "none" }}/>
-              <span style={{ color:S.textMuted, fontSize:11 }}>{l}</span>
+              <span style={{ color:S.textMuted, fontSize:13 }}>{l}</span>
             </div>
           ))}
         </div>
@@ -2807,14 +2787,17 @@ function fmtDate(str) {
   return `${d}/${m}/${y}`;
 }
 
+const PARASHA_COMMENT_LABEL = { pt:"Comentário da parashá", en:"Parashah commentary", es:"Comentario de la parashá", fr:"Commentaire de la paracha", de:"Kommentar zur Parascha", he:"פֵּרוּשׁ לַפָּרָשָׁה", ru:"Комментарий к недельной главе" };
+
 function ParashaPage({ lang = "pt" }) {
   const t = useT(lang);
   const localeMap = { pt:"pt-BR", en:"en-US", es:"es-ES", fr:"fr-FR", de:"de-DE", he:"he-IL", ru:"ru-RU" };
   const current  = useMemo(() => getCurrentParasha(), []);
   const nextP    = useMemo(() => getNextParasha(), []);
+  const cycle    = useMemo(() => getParashotCycle(current), [current]);
   const [search, setSearch]       = useState("");
   const [viewMode, setViewMode]   = useState("diaspora"); // "diaspora" | "israel"
-  const [expanded, setExpanded]   = useState(null);
+  const [expanded, setExpanded]   = useState(() => (getCurrentParasha() || {}).num ?? null);
   const [bookFilter, setBookFilter] = useState("Todos");
 
   const now = new Date();
@@ -2824,7 +2807,6 @@ function ParashaPage({ lang = "pt" }) {
 
   const BOOKS = ["Todos", "Bereshit", "Shemot", "Vayikra", "Bamidbar", "Devarim"];
 
-  const cycle    = useMemo(() => getParashotCycle(current), [current]);
   const filtered = cycle.list.filter(p => {
     const q = search.toLowerCase();
     const matchSearch = !q || p.name.toLowerCase().includes(q) || p.ref.toLowerCase().includes(q)
@@ -3090,6 +3072,30 @@ function ParashaPage({ lang = "pt" }) {
                       </div>
                     )}
                   </div>
+
+                  {/* Comentário da parashá */}
+                  {(() => {
+                    const cms = getParashaComments(p.name);
+                    if (!cms.length) return null;
+                    return (
+                      <div style={{ background:S.goldBg, border:`1px solid ${S.goldBorder}`, borderRadius:12,
+                        padding:"12px 14px", marginBottom:12 }}>
+                        <div style={{ color:S.gold, fontSize:11, fontWeight:700, marginBottom:8, letterSpacing:0.3 }}>
+                          💬 {PARASHA_COMMENT_LABEL[lang] || PARASHA_COMMENT_LABEL.pt}
+                        </div>
+                        {cms.map((c, ci) => (
+                          <div key={c.name} style={{ marginTop: ci ? 12 : 0 }}>
+                            {cms.length > 1 && <div style={{ color:S.text, fontWeight:700, fontSize:13, marginBottom:4 }}>{c.name}</div>}
+                            <p style={{ color:S.text, fontSize:13.5, lineHeight:1.7, margin:0 }}>{c.resumo}</p>
+                            <p style={{ color:S.textMuted, fontSize:13, lineHeight:1.65, margin:"8px 0 0", fontStyle:"italic" }}>
+                              ✨ {c.reflexao}
+                            </p>
+                          </div>
+                        ))}
+                        {lang !== "pt" && <div style={{ color:S.textMuted, fontSize:10, marginTop:8 }}>Texto disponível em português.</div>}
+                      </div>
+                    );
+                  })()}
 
                   {/* Datas Israel vs Diáspora */}
                   <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8, marginBottom:12 }}>
@@ -3568,7 +3574,7 @@ function ShabatPage({ lang = "pt" }) {
             {/* Botão GPS */}
             <button onClick={handleGeo} disabled={loading} style={{
               width: "100%", marginBottom: 14,
-              background: `linear-gradient(135deg, ${S.gold}, ${S.goldLight})`,
+              background: S.fill,
               border: "none", borderRadius: 10, color: "#0A1B45",
               fontWeight: 700, fontSize: 13, padding: "11px 0",
               cursor: loading ? "not-allowed" : "pointer",
@@ -3968,52 +3974,6 @@ function LearnPage({ lang = "pt" }) {
   );
 }
 
-// ─── PWA INSTALL BANNER ───────────────────────────────────────────────────────
-
-function InstallBanner({ lang = "pt" }) {
-  const t = useT(lang);
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [show, setShow] = useState(false);
-
-  useEffect(() => {
-    const handler = (e) => { e.preventDefault(); setDeferredPrompt(e); setShow(true); };
-    const installedHandler = () => { setDeferredPrompt(null); setShow(false); };
-    window.addEventListener("beforeinstallprompt", handler);
-    window.addEventListener("appinstalled", installedHandler);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handler);
-      window.removeEventListener("appinstalled", installedHandler);
-    };
-  }, []);
-
-  if (!show) return null;
-
-  const install = async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") setShow(false);
-  };
-
-  return (
-    <div style={{
-      position: "fixed", bottom: 80, left: 16, right: 16, zIndex: 200,
-      background: `linear-gradient(135deg, ${inkMid(0.98)}, ${ink(0.98)})`,
-      border: `1px solid ${S.gold}`, borderRadius: 16, padding: 16,
-      display: "flex", alignItems: "center", gap: 12,
-      boxShadow: `0 8px 32px rgba(212,168,67,0.2)`,
-    }}>
-      <MenorahLogo size={40} glow={false} />
-      <div style={{ flex: 1 }}>
-        <div style={{ color: S.goldLight, fontWeight: 700, fontSize: 13 }}>{t("installApp")}</div>
-        <div style={{ color: S.textMuted, fontSize: 11 }}>{t("offlineAccess")}</div>
-      </div>
-      <button aria-label={t("installApp")} onClick={install} style={{ background: S.gold, border: "none", color: S.bg, borderRadius: 8, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{t("installBtn")}</button>
-      <button aria-label={t("close")} onClick={() => setShow(false)} style={{ background: "none", border: "none", color: S.textMuted, cursor: "pointer", fontSize: 18 }}>×</button>
-    </div>
-  );
-}
-
 // ─── PWA INSTALL BUTTON (for in-page placement) ─────────────────────────────────
 
 function InstallButton({ lang = "pt", style = {} }) {
@@ -4102,6 +4062,46 @@ function InstallButton({ lang = "pt", style = {} }) {
   );
 }
 
+// ─── PWA INSTALL BANNER ───────────────────────────────────────────────────────
+
+function InstallBanner({ lang = "pt" }) {
+  const t = useT(lang);
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    const handler = (e) => { e.preventDefault(); setDeferredPrompt(e); setShow(true); };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  if (!show) return null;
+
+  const install = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === "accepted") setShow(false);
+  };
+
+  return (
+    <div style={{
+      position: "fixed", bottom: 80, left: 16, right: 16, zIndex: 200,
+      background: `linear-gradient(135deg, ${inkMid(0.98)}, ${ink(0.98)})`,
+      border: `1px solid ${S.gold}`, borderRadius: 16, padding: 16,
+      display: "flex", alignItems: "center", gap: 12,
+      boxShadow: `0 8px 32px rgba(212,168,67,0.2)`,
+    }}>
+      <span style={{ fontSize: 28 }}>✡</span>
+      <div style={{ flex: 1 }}>
+        <div style={{ color: S.goldLight, fontWeight: 700, fontSize: 13 }}>{t("installApp")}</div>
+        <div style={{ color: S.textMuted, fontSize: 11 }}>{t("offlineAccess")}</div>
+      </div>
+      <button onClick={install} style={{ background: S.gold, border: "none", color: S.bg, borderRadius: 8, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{t("installBtn")}</button>
+      <button onClick={() => setShow(false)} style={{ background: "none", border: "none", color: S.textMuted, cursor: "pointer", fontSize: 18 }}>×</button>
+    </div>
+  );
+}
 
 // ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
 
@@ -4128,7 +4128,8 @@ function NotificationManager({ lang = "pt", notifPrefs }) {
     setPermission(perm);
     if (perm === "granted") {
       setEnabled(true);
-      void scheduleRecurringNotifications(notifPrefs || {}, lang);
+      // Agenda as notificações recorrentes (Shabat, Festas, Parashat, Rosh Chodesh)
+      scheduleRecurringNotifications(notifPrefs || {}, lang);
       // Notifica sobre festas próximas
       const upcoming = getUpcomingFeasts(7);
       upcoming.forEach(({ feast, daysAway }) => {
@@ -4451,6 +4452,7 @@ const TRIBES = [
 
 // Mapa de acesso rápido por ID
 const TRIBE_BY_MONTH = Object.fromEntries(TRIBES.map(t => [t.monthId, t]));
+TRIBE_BY_MONTH[13] = TRIBE_BY_MONTH[12]; // Adar II (ano bissexto) usa a mesma tribo de Adar
 
 // ─── CONVERSOR DE DATAS PAGE ──────────────────────────────────────────────────
 
@@ -4476,7 +4478,7 @@ function ConverterPage({ lang = "pt" }) {
     if (!y||!m||!d) return;
     const hd    = gregorianToHebrew(y,m,d);
     const tribe = TRIBE_BY_MONTH[hd.month] || null;
-    const feast = findFeastForHebDate(hd, new Date(y, m - 1, d));
+    const feast = findFeastForHebDate(hd, new Date(y, m-1, d));
     const weekday = new Date(y,m-1,d).toLocaleDateString(localeMap[lang] || "pt-BR",{weekday:"long"});
     const parasha = getParashaForBirthday(m, d);
     // Próximo aniversário hebraico (ano corrente gregoriano)
@@ -4488,7 +4490,7 @@ function ConverterPage({ lang = "pt" }) {
     if (!y||!m||!d) return;
     const hd    = gregorianToHebrew(y,m,d);
     const tribe = TRIBE_BY_MONTH[hd.month] || null;
-    const feast = findFeastForHebDate(hd, new Date(y, m - 1, d));
+    const feast = findFeastForHebDate(hd, new Date(y, m-1, d));
     const weekdayHeb = ["Yom Rishon","Yom Sheni","Yom Shlishi","Yom Revi'i","Yom Chamishi","Yom Shishi","Shabat"];
     const wday = new Date(y,m-1,d).getDay();
     const parasha = getParashaForBirthday(m, d);
@@ -4626,7 +4628,7 @@ function ConverterPage({ lang = "pt" }) {
                   color:S.text,fontSize:15,outline:"none",colorScheme:"dark"}}
               />
               <button onClick={doBirth} style={{
-                background:`linear-gradient(135deg,${S.gold},${S.goldLight})`,
+                background:S.fill,
                 border:"none",borderRadius:10,padding:"10px 24px",
                 color:S.bg,fontWeight:700,fontSize:14,cursor:"pointer",whiteSpace:"nowrap",
               }}>{t("discover")}</button>
@@ -4761,7 +4763,7 @@ function ConverterPage({ lang = "pt" }) {
                   color:S.text,fontSize:15,outline:"none",colorScheme:"dark"}}
               />
               <button onClick={doConvert} style={{
-                background:`linear-gradient(135deg,${S.gold},${S.goldLight})`,
+                background:S.fill,
                 border:"none",borderRadius:10,padding:"10px 24px",
                 color:S.bg,fontWeight:700,fontSize:14,cursor:"pointer",whiteSpace:"nowrap",
               }}>{t("convertBtn")}</button>
@@ -4904,6 +4906,83 @@ function ConverterPage({ lang = "pt" }) {
 }
 
 // ─── ROSH CHODESH PAGE ────────────────────────────────────────────────────────
+
+const MONTH_LABELS = {
+  title:   { pt:"Os 12 meses bíblicos", en:"The 12 biblical months", es:"Los 12 meses bíblicos", fr:"Les 12 mois bibliques", de:"Die 12 biblischen Monate", he:"י״ב הַחֳדָשִׁים", ru:"12 библейских месяцев" },
+  sub:     { pt:"Significado, estação espiritual, letra, pedra, tribo e revelação em Yeshua", en:"Meaning, spiritual season, letter, stone, tribe and revelation in Yeshua", es:"Significado, estación espiritual, letra, piedra, tribu y revelación en Yeshúa", fr:"Sens, saison spirituelle, lettre, pierre, tribu et révélation en Yeshoua", de:"Bedeutung, geistliche Jahreszeit, Buchstabe, Stein, Stamm und Offenbarung in Jeschua", he:"מַשְׁמָעוּת, עוֹנָה רוּחָנִית, אוֹת, אֶבֶן, שֵׁבֶט וְגִלּוּי בְּיֵשׁוּעַ", ru:"Значение, духовный сезон, буква, камень, колено и откровение в Йешуа" },
+  meaning: { pt:"Significado", en:"Meaning", es:"Significado", fr:"Sens", de:"Bedeutung", he:"מַשְׁמָעוּת", ru:"Значение" },
+  season:  { pt:"Estação espiritual", en:"Spiritual season", es:"Estación espiritual", fr:"Saison spirituelle", de:"Geistliche Jahreszeit", he:"עוֹנָה רוּחָנִית", ru:"Духовный сезон" },
+  base:    { pt:"Base vivente", en:"Living foundation", es:"Base viviente", fr:"Base vivante", de:"Lebendige Grundlage", he:"יְסוֹד חַי", ru:"Живая основа" },
+  letter:  { pt:"Letra hebraica", en:"Hebrew letter", es:"Letra hebrea", fr:"Lettre hébraïque", de:"Hebräischer Buchstabe", he:"אוֹת", ru:"Буква" },
+  stone:   { pt:"Pedra do peitoral", en:"Breastplate stone", es:"Piedra del pectoral", fr:"Pierre du pectoral", de:"Stein des Brustschilds", he:"אֶבֶן הַחֹשֶׁן", ru:"Камень наперсника" },
+  tribe:   { pt:"Tribo", en:"Tribe", es:"Tribu", fr:"Tribu", de:"Stamm", he:"שֵׁבֶט", ru:"Колено" },
+  yeshua:  { pt:"Revelação em Yeshua HaMashiach", en:"Revelation in Yeshua HaMashiach", es:"Revelación en Yeshúa HaMashíaj", fr:"Révélation en Yeshoua HaMashiach", de:"Offenbarung in Jeschua HaMaschiach", he:"גִּלּוּי בְּיֵשׁוּעַ הַמָּשִׁיחַ", ru:"Откровение в Йешуа ха-Машиахе" },
+  now:     { pt:"MÊS ATUAL", en:"CURRENT MONTH", es:"MES ACTUAL", fr:"MOIS ACTUEL", de:"AKTUELLER MONAT", he:"הַחֹדֶשׁ הַנּוֹכְחִי", ru:"ТЕКУЩИЙ МЕСЯЦ" },
+  ptOnly:  { pt:"", en:"Commentary available in Portuguese.", es:"Comentario disponible en portugués.", fr:"Commentaire disponible en portugais.", de:"Kommentar nur auf Portugiesisch.", he:"הַפֵּרוּשׁ זָמִין בְּפּוֹרְטוּגָלִית.", ru:"Комментарий доступен на португальском." },
+};
+
+function RoshChodeshMonths({ lang = "pt", currentMonth = 1 }) {
+  const L = (k) => MONTH_LABELS[k][lang] || MONTH_LABELS[k].pt;
+  const curId = Math.min(currentMonth, 12);
+  const [open, setOpen] = useState(curId);
+  const row = (label, children) => (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ color:S.gold, fontSize:10, fontWeight:700, letterSpacing:"0.06em", textTransform:"uppercase", marginBottom:3 }}>{label}</div>
+      <div style={{ color:S.text, fontSize:13.5, lineHeight:1.65 }}>{children}</div>
+    </div>
+  );
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <div className="display-font" style={{ color:S.goldLight, fontSize:18, fontWeight:700, textAlign:"center" }}>{L("title")}</div>
+      <div style={{ color:S.textMuted, fontSize:12, textAlign:"center", margin:"4px 0 14px" }}>{L("sub")}</div>
+      <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+        {MONTH_INFO.map((mi, i) => {
+          const id = i + 1, hm = HEBREW_MONTHS[i], tr = TRIBE_BY_MONTH[id];
+          const isOpen = open === id, isCur = curId === id;
+          return (
+            <div key={id} style={{ background: isCur ? S.goldBg : S.bgCard,
+              border:`1px solid ${isCur ? S.gold : S.goldBorder}`, borderRadius:14, overflow:"hidden" }}>
+              <button onClick={() => setOpen(isOpen ? null : id)} aria-expanded={isOpen}
+                style={{ width:"100%", display:"flex", alignItems:"center", gap:12, padding:"12px 14px",
+                  background:"none", border:"none", cursor:"pointer", textAlign:"left", color:S.text }}>
+                <div className="hebrew" style={{ minWidth:44, height:44, borderRadius:10, background:S.fill, color:S.onFill,
+                  display:"flex", alignItems:"center", justifyContent:"center", fontSize:26, fontWeight:700 }}>{mi.letter}</div>
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+                    <span style={{ fontWeight:700, fontSize:15 }}>{id}. {hm.name}</span>
+                    <span className="hebrew" style={{ color:S.gold, fontSize:18 }}>{hm.heb}</span>
+                    {isCur && <span style={{ background:S.fill, color:S.onFill, fontSize:9, fontWeight:700, padding:"2px 7px", borderRadius:20 }}>{L("now")}</span>}
+                  </div>
+                  <div style={{ color:S.textMuted, fontSize:12 }}>{mi.season}</div>
+                </div>
+                <span style={{ color:S.textMuted, fontSize:16 }}>{isOpen ? "▲" : "▼"}</span>
+              </button>
+              {isOpen && (
+                <div className="fade-up" style={{ padding:"4px 16px 16px", borderTop:`1px solid ${S.goldBorder}` }}>
+                  <div style={{ height:10 }} />
+                  {row(L("meaning"), mi.meaning)}
+                  {row(L("season"), mi.season)}
+                  {row(L("base"), <><strong>{mi.sense}.</strong> {mi.base}</>)}
+                  {row(L("letter"), <><span className="hebrew" style={{ color:S.gold, fontSize:20 }}>{mi.letter}</span> {mi.letterName} — {mi.letterMeaning}</>)}
+                  <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:10 }}>
+                    <div>{row(L("stone"), <>💎 {stoneName(tr, lang)} <span className="hebrew" style={{ color:S.gold }}>{tr.stoneHeb}</span></>)}</div>
+                    <div>{row(L("tribe"), <>{tr.symbol} {tr.tribe} <span className="hebrew" style={{ color:S.gold }}>{tr.heb}</span></>)}</div>
+                  </div>
+                  <div style={{ background:S.bgCard, border:`1px solid ${S.goldBorder}`, borderLeft:`4px solid ${S.fill}`, borderRadius:10, padding:"10px 12px" }}>
+                    <div style={{ color:S.gold, fontSize:11, fontWeight:700, marginBottom:4 }}>✡ {L("yeshua")}</div>
+                    <div style={{ color:S.text, fontSize:13.5, lineHeight:1.7 }}>{mi.yeshua}</div>
+                    <div style={{ color:S.textMuted, fontSize:11, marginTop:6 }}>📖 {mi.ref}</div>
+                  </div>
+                  {lang !== "pt" && <div style={{ color:S.textMuted, fontSize:10, marginTop:8 }}>{L("ptOnly")}</div>}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function RoshChodeshPage({ lang = "pt" }) {
   const t = useT(lang);
@@ -5066,6 +5145,9 @@ function RoshChodeshPage({ lang = "pt" }) {
         </div>
       </div>
 
+      {/* ── Os 12 meses bíblicos ── */}
+      <RoshChodeshMonths lang={lang} currentMonth={todayHeb.month} />
+
       {/* ── Significado espiritual ── */}
       <div style={{ background: S.bgCard, border: `1px solid ${S.goldBorder}`, borderRadius: 16, padding: 20 }}>
         <div style={{ color: S.goldLight, fontWeight: 700, fontSize: 15, marginBottom: 10 }}>
@@ -5091,6 +5173,7 @@ function VersePage({ lang = "pt" }) {
   const t = useT(lang);
   const localeMap = { pt:"pt-BR", en:"en-US", es:"es-ES", fr:"fr-FR", de:"de-DE", he:"he-IL", ru:"ru-RU" };
   const verse = useMemo(() => getDailyVerse(), []);
+  const [viewMonth, setViewMonth] = useState(() => Math.min(getTodayHebrew().month, 12));
   const [showHeb, setShowHeb] = useState(true);
   const [showPt,  setShowPt]  = useState(true);
   const [copied,  setCopied]  = useState(false);
@@ -5103,7 +5186,7 @@ ${verse.heb}
 
 "${verse.pt}"
 
-— Moedim360 — Calendário Bíblico`;
+— Moedim 360 Calendário Bíblico`;
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(shareText).then(() => {
@@ -5228,31 +5311,48 @@ ${verse.heb}
         </button>
       </div>
 
-      {/* Todos os versículos */}
+      {/* Versículos do mês (um por dia) */}
       <div>
         <div className="display-font" style={{ color:S.goldLight, fontSize:17, fontWeight:700,
-          marginBottom:14, textAlign:"center" }}>
+          marginBottom:10, textAlign:"center" }}>
           {t("allVerses")} ({DAILY_VERSES.length})
         </div>
+        <div style={{ display:"flex", justifyContent:"center", marginBottom:14 }}>
+          <select value={viewMonth} onChange={e => setViewMonth(Number(e.target.value))}
+            aria-label={t("biblicalMonth")}
+            style={{ background:S.bgCard, color:S.text, border:`1px solid ${S.goldBorder}`,
+              borderRadius:12, padding:"10px 14px", fontSize:15, fontWeight:600, maxWidth:"100%" }}>
+            {Array.from({ length: 12 }, (_, i) => (
+              <option key={i} value={i + 1}>
+                {i + 1}. {HEBREW_MONTHS[i].name} · {HEBREW_MONTHS[i].heb}
+              </option>
+            ))}
+          </select>
+        </div>
         <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))", gap:8 }}>
-          {DAILY_VERSES.map((v, i) => {
-            const isToday = v.ref === verse.ref;
+          {DAILY_VERSES.filter(v => v.month === viewMonth).map((v) => {
+            const isToday = v.ref === verse.ref && v.month === verse.month && v.day === verse.day;
             return (
-              <div key={i} style={{
+              <div key={v.month * 100 + v.day} style={{
                 background: isToday ? S.goldBg : S.bgCard,
                 border:`1px solid ${isToday ? S.gold : S.goldBorder}`,
                 borderRadius:12, padding:"12px 14px",
               }}>
                 <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:4 }}>
-                  <span style={{ color: isToday ? S.goldLight : S.gold, fontWeight:700, fontSize:12 }}>{v.ref}</span>
-                  {isToday && <span style={{ background:S.gold, color:S.bg, fontSize:9, fontWeight:700,
+                  <span style={{ color: isToday ? S.goldLight : S.gold, fontWeight:700, fontSize:12 }}>
+                    {v.day} {HEBREW_MONTHS[v.month - 1].name} · {v.ref}
+                  </span>
+                  {isToday && <span style={{ background:S.fill, color:S.onFill, fontSize:9, fontWeight:700,
                     padding:"2px 7px", borderRadius:20 }}>{t("todayBadge")}</span>}
                 </div>
-                <p style={{ color:S.textMuted, fontSize:12, lineHeight:1.6 }}>"{v.pt}"</p>
+                <p style={{ color:S.textMuted, fontSize:13, lineHeight:1.6 }}>"{v.pt}"</p>
               </div>
             );
           })}
         </div>
+        <p style={{ color:S.textMuted, fontSize:11, textAlign:"center", marginTop:14, lineHeight:1.5 }}>
+          Hebraico: Códice de Leningrado (domínio público). Português: tradução livre em linguagem atual, com base em Almeida 1911.
+        </p>
       </div>
     </div>
   );
@@ -5280,13 +5380,13 @@ function getNotifBody(key) {
       const rc = getNextRoshChodesh();
       return rc ? `Rosh Chodesh de ${rc.month} — Lua Nova e renovação!` : "Lua Nova — Rosh Chodesh!";
     }
-    default: return "Moedim360 — Calendário Bíblico";
+    default: return "Moedim 360 Calendário Bíblico";
   }
 }
 
 function fireTestNotif(key, label) {
   const icons = { shabat:"🕯️", feasts:"⭐", parasha:"📖", rosh:"🌙" };
-  notifShow(`${icons[key] || "✡"} ${label} — Moedim360`, getNotifBody(key), {
+  notifShow(`${icons[key] || "✡"} ${label} — Moedim 360`, getNotifBody(key), {
     tag: `moedim-test-${key}`,
   });
 }
@@ -5302,7 +5402,7 @@ function ToggleSwitch({ on, onChange, disabled = false }) {
       style={{
         width: W, height: H, borderRadius: H,
         background: on
-          ? `linear-gradient(135deg,${S.gold},${S.goldLight})`
+          ? `${S.fill}`
           : S.isDark ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.12)",
         border: `1.5px solid ${on ? S.gold : S.goldBorder}`,
         position: "relative",
@@ -5422,9 +5522,10 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
     setPerm(p);
     setRequesting(false);
     if (p === "granted") {
-      void scheduleRecurringNotifications(notifPrefs, lang);
+      // Agenda as notificações recorrentes com as preferências atuais
+      scheduleRecurringNotifications(notifPrefs, lang);
       notifShow(
-        "✡ Moedim360 ativado!",
+        "✡ Moedim 360 ativado!",
         "Você receberá alertas de Shabat, Festas, Parashah e Rosh Chodesh.",
         { delayMs: 600, tag: "moedin-welcome" }
       );
@@ -5494,14 +5595,14 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
           {[
             {
               t: DARK_THEME, name:t("themeDark"), desc:t("themeDarkDesc"),
-              preview: "linear-gradient(135deg,#060F2A,#0A1B45,#162754)",
+              preview: "linear-gradient(135deg,#051D36,#082848,#0E3358)",
               active: isDark, accentActive:"#D4AF37",
               stars: true,
             },
             {
               t: LIGHT_THEME, name:t("themeLight"), desc:t("themeLightDesc"),
-              preview: "linear-gradient(135deg,#EAE2D4,#F4EFE6,#FFF8EE)",
-              active: !isDark, accentActive:"#B8960C",
+              preview: "linear-gradient(135deg,#E7EEF4,#F7F3EA,#FFFDF8)",
+              active: !isDark, accentActive:"#D49414",
               stars: false,
             },
           ].map(opt => (
@@ -5549,7 +5650,7 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
               {/* Label */}
               <div style={{ padding:"10px 14px" }}>
                 <div style={{
-                  fontFamily:"'Cinzel',serif", fontWeight:700, fontSize:13,
+                  fontFamily:"'Playfair Display',Georgia,serif", fontWeight:700, fontSize:13,
                   color: opt.active ? opt.accentActive : S.text, marginBottom:2,
                 }}>{opt.name}</div>
                 <div style={{ color:S.textMuted, fontSize:11 }}>{opt.desc}</div>
@@ -5603,12 +5704,12 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
               }}>
                 <div style={{ fontSize:26, marginBottom:6 }}>{l.flag}</div>
                 <div style={{
-                  fontFamily:"'Cinzel',serif", fontWeight:700, fontSize:12,
+                  fontFamily:"'Playfair Display',Georgia,serif", fontWeight:700, fontSize:12,
                   color: isActive ? S.goldLight : S.text, marginBottom:2,
                 }}>{l.nativeName}</div>
                 {isActive && (
                   <div style={{
-                    background:S.gold, color:"#0A1B45",
+                    background:S.fill, color:S.onFill,
                     fontSize:9, fontWeight:800, padding:"1px 6px",
                     borderRadius:20, display:"inline-block", letterSpacing:"0.04em",
                   }}>✓</div>
@@ -5892,7 +5993,7 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
           <MenorahLogo size={48} glow />
           <div>
             <div className="cinzel" style={{ color:S.goldLight, fontWeight:700, fontSize:15 }}>
-              Moedim360 — Calendário Bíblico
+              Moedim 360 Calendário Bíblico
             </div>
             <div className="hebrew" style={{ color:S.gold, fontSize:18 }}>מוֹעֲדִים</div>
             <div style={{ color:S.textMuted, fontSize:11 }}>{t("encountersEternal")}</div>
@@ -5928,7 +6029,11 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
         </div>
 
         <div style={{ textAlign:"center", color:S.textMuted, fontSize:11, lineHeight:1.7 }}>
-          Ano {getTodayHebrew().year} • Hebcal • Sefer Yetzirah • Arizal
+          Ano 5787 • Hebcal • Sefer Yetzirah • Arizal
+          <br/>
+          <span style={{ opacity:0.75 }}>
+            Build: {typeof __BUILD_DATE__ !== "undefined" ? __BUILD_DATE__ : "dev"} • Parashot {getParashotCycle(getCurrentParasha()).year} • Hoshen Êx 28
+          </span>
           <br/>
           <span className="hebrew" style={{ color:S.gold, fontSize:15 }}>שַׁבָּת שָׁלוֹם וּמְבֹרָךְ</span>
         </div>
@@ -5938,17 +6043,369 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
 }
 
 
+// ─── NOVAS PÁGINAS: INÍCIO (dashboard), EXPLORAR E TRIBOS ──────────────────────
+// Apenas apresentação: reutilizam as mesmas funções/dados do app (datas,
+// parashá, festas, luas, tribos). Nenhuma regra de cálculo foi alterada.
+
+const LOCALE_MAP = { pt:"pt-BR", en:"en-US", es:"es-ES", fr:"fr-FR", de:"de-DE", he:"he-IL", ru:"ru-RU" };
+
+// Cor de identidade por seção — somente cores da paleta oficial
+function sectionAccent(id) {
+  const d = S.isDark;
+  const map = {
+    calendar: { bg: "#0F3F86", fg: "#F7F3EA" },
+    feasts:   { bg: "#D49414", fg: "#082848" },
+    parasha:  { bg: "#58738C", fg: "#FFFFFF" },
+    shabat:   { bg: "#A85E35", fg: "#FFFFFF" },
+    moon:     { bg: "#B4B8D7", fg: "#082848" },
+  };
+  return map[id] || map.calendar;
+}
+
+function IconTile({ accent = "calendar", icon, size = 44 }) {
+  const a = sectionAccent(accent);
+  return (
+    <div style={{ width: size, height: size, borderRadius: 14, background: a.bg, flexShrink: 0,
+      display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <Icon name={icon} size={Math.round(size * 0.52)} color={a.fg} strokeWidth={1.9} />
+    </div>
+  );
+}
+
+function CardLabel({ children, color }) {
+  return <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase",
+    color: color || S.text }}>{children}</span>;
+}
+
+function CardLink({ onClick, children }) {
+  return (
+    <button onClick={onClick} style={{
+      marginTop: 4, alignSelf: "flex-start", background: "none", border: "none", cursor: "pointer",
+      minHeight: 44, padding: "0 2px", display: "inline-flex", alignItems: "center", gap: 6,
+      fontSize: 14, fontWeight: 700, color: S.isDark ? S.goldLight : "#082848",
+      fontFamily: "'Inter', sans-serif", textDecoration: "underline", textDecorationColor: S.fill,
+      textUnderlineOffset: 4, textDecorationThickness: 2,
+    }}>{children} <Icon name="chevR" size={16} color={S.isDark ? S.goldLight : "#082848"} strokeWidth={2.2} /></button>
+  );
+}
+
+function HomePage({ lang = "pt", go }) {
+  const t = useT(lang);
+  const loc = LOCALE_MAP[lang] || "pt-BR";
+  const now = new Date();
+  const hebrewToday  = getHebrewCivilDate();
+  const todayHeb     = useMemo(() => getTodayHebrew(), []);
+  const parasha      = useMemo(() => getCurrentParasha(), []);
+  const dailyPortion = useMemo(() => getDailyPortion(parasha, lang), [parasha, lang]);
+  const nextRC       = useMemo(() => getNextRoshChodesh(), []);
+  const moonPhase    = useMemo(() => getMoonPhase(), []);
+  const nextFeast    = useMemo(() => getUpcomingFeasts(400)[0] || null, []);
+  const tribe        = TRIBE_BY_MONTH[todayHeb.month];
+  const monthInfo    = HEBREW_MONTHS.find(m => m.id === todayHeb.month);
+  const monthFeasts  = BIBLICAL_FEASTS.filter(f => feastMonthFor(f, todayHeb.year) === todayHeb.month && f.name !== "Pães Ázimos");
+  const isShabat     = hebrewToday.getDay() === 6;
+  const nextShabat   = (() => {
+    const d = new Date(hebrewToday);
+    d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7));
+    return d;
+  })();
+  const fmtLong = (d) => d.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  const navyCard = "linear-gradient(145deg, #0B3A82 0%, #1D5BA8 100%)";
+  const cardStyle = {
+    background: S.bgCard, border: `1px solid ${S.divider}`, borderRadius: 24, padding: 20,
+    display: "flex", flexDirection: "column", gap: 12,
+    boxShadow: S.isDark ? "0 4px 24px rgba(0,0,0,0.35)" : "0 1px 2px rgba(8,40,72,0.06), 0 10px 28px rgba(8,40,72,0.07)",
+  };
+
+  const daysLabel = nextFeast
+    ? (nextFeast.daysAway === 0 ? t("todayBang") : nextFeast.daysAway === 1 ? t("tomorrowBang") : null)
+    : null;
+
+  return (
+    <div style={{ maxWidth: 1060, margin: "0 auto", padding: "16px 16px 100px" }}>
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", alignItems: "start" }}>
+
+        {/* ── HOJE ── */}
+        <section className="fade-up" style={{
+          background: navyCard, color: "#F7F3EA", borderRadius: 24, padding: "22px 22px 18px",
+          display: "flex", flexDirection: "column", gap: 6,
+          boxShadow: "0 12px 30px rgba(15,63,134,0.28)", border: S.isDark ? `1px solid ${S.goldBorder}` : "none",
+          position: "relative", overflow: "hidden",
+        }}>
+          <div aria-hidden="true" style={{ position: "absolute", top: -70, right: -70, width: 240, height: 240, borderRadius: "50%",
+            background: "radial-gradient(circle, rgba(245,166,89,0.55) 0%, rgba(245,166,89,0) 70%)", pointerEvents: "none" }} />
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, position: "relative" }}>
+            <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "#FBC35E" }}>
+              {t("todayLabel")}{isShabat ? ` · ${t("nav_shabat")}` : ""}
+            </span>
+            {todayHeb.month <= 12 && (
+              <span style={{ fontSize: 12, fontWeight: 600, border: "1px solid rgba(247,243,234,0.4)", borderRadius: 999, padding: "4px 10px" }}>
+                {t("monthN").replace("{n}", todayHeb.month)}
+              </span>
+            )}
+          </div>
+          <h1 className="cinzel" style={{ fontSize: 40, fontWeight: 700, lineHeight: 1.1, marginTop: 4, color: "#F7F3EA" }}>
+            {todayHeb.day} de {todayHeb.monthName}
+          </h1>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+            <span style={{ fontSize: 16, fontWeight: 600 }}>{todayHeb.year}</span>
+            <span className="hebrew" style={{ fontSize: 26, color: "#FBC35E", lineHeight: 1.3 }}>{todayHeb.monthNameHeb}</span>
+          </div>
+          <p style={{ fontSize: 16, lineHeight: 1.4, marginTop: 2 }}>{cap(fmtLong(now))}</p>
+          <div style={{ height: 1, background: "rgba(247,243,234,0.22)", margin: "12px 0 10px" }} />
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+              <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.1em", color: "#E7EEF4", textTransform: "uppercase" }}>{t("biblicalMonth")}</span>
+              <span style={{ fontSize: 16, fontWeight: 600 }}>
+                {todayHeb.monthName}{monthInfo ? ` — ${monthInfo.desc[lang] || monthInfo.desc.pt}` : ""}
+              </span>
+            </div>
+            {tribe && (
+              <button onClick={() => go("tribes")} style={{
+                display: "flex", alignItems: "center", gap: 8, background: S.fill, color: S.onFill,
+                border: "none", borderRadius: 999, padding: "0 16px", minHeight: 44, cursor: "pointer",
+                fontSize: 14, fontWeight: 700, fontFamily: "'Inter', sans-serif", whiteSpace: "nowrap",
+              }}>
+                <Icon name="tribe" size={18} color={S.onFill} strokeWidth={2} />
+                {tribe.tribe}
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* ── PRÓXIMA CELEBRAÇÃO ── */}
+        {nextFeast && (
+          <section className="fade-up" style={cardStyle}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <IconTile accent="feasts" icon="star" />
+              <CardLabel>{t("nextFeast")}</CardLabel>
+            </div>
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+              <h2 className="cinzel" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.1, color: S.text }}>{nextFeast.feast.name}</h2>
+              <span className="hebrew" style={{ fontSize: 24, color: S.text }}>{nextFeast.feast.heb}</span>
+            </div>
+            <div style={{ background: "linear-gradient(135deg, #E7A52B 0%, #F5A659 100%)", color: "#082848", borderRadius: 18, padding: "12px 16px",
+              display: "flex", flexDirection: "column", gap: 6 }}>
+              {daysLabel ? (
+                <span className="cinzel" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}>{daysLabel}</span>
+              ) : (
+                <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                  <span className="cinzel" style={{ fontSize: 56, fontWeight: 800, lineHeight: 1 }}>{nextFeast.daysAway}</span>
+                  <span style={{ fontSize: 17, fontWeight: 700 }}>{t("daysWord")}</span>
+                </span>
+              )}
+              <span style={{ display: "flex", flexDirection: "column", gap: 2, borderTop: "1px solid rgba(8,40,72,0.25)", paddingTop: 6 }}>
+                <span style={{ fontSize: 14, fontWeight: 700 }}>{nextFeast.feast.date}</span>
+                <span style={{ fontSize: 14, fontWeight: 500 }}>{cap(fmtLong(nextFeast.date))}</span>
+              </span>
+            </div>
+            <p style={{ fontSize: 14, lineHeight: 1.55, color: S.textSub }}>
+              {nextFeast.feast.desc?.[lang] || nextFeast.feast.desc?.pt}{" "}
+              <span style={{ fontWeight: 700, color: S.text }}>{nextFeast.feast.scripture}</span>
+            </p>
+            <button onClick={() => go("feasts")} style={{
+              minHeight: 48, borderRadius: 14, border: "none", cursor: "pointer",
+              background: S.isDark ? S.fill : "#0F3F86", color: S.isDark ? S.onFill : "#F7F3EA",
+              fontSize: 15, fontWeight: 700, fontFamily: "'Inter', sans-serif",
+            }}>{t("nav_feasts")}</button>
+          </section>
+        )}
+
+        {/* ── PARASHÁ DA SEMANA ── */}
+        <section className="fade-up" style={cardStyle}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <IconTile accent="parasha" icon="scroll" />
+            <CardLabel>{t("parashatOfDay")}</CardLabel>
+          </div>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+            <h2 className="cinzel" style={{ fontSize: 26, fontWeight: 700, color: S.text }}>{parasha?.name}</h2>
+            <span className="hebrew" style={{ fontSize: 22, color: S.text }}>{parasha?.heb}</span>
+          </div>
+          <div style={{ fontSize: 15, fontWeight: 600, color: S.text }}>{parasha?.ref}</div>
+          {dailyPortion?.ref && (
+            <div style={{ background: S.bgGlass, borderRadius: 14, padding: "10px 14px", fontSize: 14, color: S.textSub, lineHeight: 1.5 }}>
+              <strong style={{ color: S.text }}>{dailyPortion.weekdayName} — {t("aliyahOf").replace("{n}", dailyPortion.aliyahNum)}</strong>
+              <br />{dailyPortion.ref}
+            </div>
+          )}
+          <CardLink onClick={() => go("parasha")}>{t("nav_parasha")}</CardLink>
+        </section>
+
+        {/* ── SHABAT ── */}
+        <section className="fade-up" style={cardStyle}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <IconTile accent="shabat" icon="candle" />
+            <CardLabel>{t("nav_shabat")}</CardLabel>
+          </div>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+            <h2 className="cinzel" style={{ fontSize: 24, fontWeight: 700, color: S.text, lineHeight: 1.2 }}>
+              {isShabat ? "Shabat Shalom" : cap(fmtLong(nextShabat))}
+            </h2>
+            <span className="hebrew" style={{ fontSize: 22, color: "#A85E35" }}>שַׁבָּת</span>
+          </div>
+          <CardLink onClick={() => go("shabat")}>{t("shabatTimes")}</CardLink>
+        </section>
+
+        {/* ── LUA ── */}
+        <section className="fade-up" style={cardStyle}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <IconTile accent="moon" icon="moon" />
+            <CardLabel>{t("newMoon")}</CardLabel>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <span style={{ fontSize: 44, lineHeight: 1 }} aria-hidden="true">{getMoonEmoji(moonPhase)}</span>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontSize: 16, fontWeight: 700, color: S.text }}>{getMoonPhaseName(moonPhase)}</span>
+              {nextRC && (
+                <span style={{ fontSize: 14, color: S.textSub }}>
+                  {Math.ceil((new Date(nextRC.date) - getHebrewCivilDate()) / 86400000)} {t("daysWord")} → {nextRC.month}
+                </span>
+              )}
+            </div>
+          </div>
+          <CardLink onClick={() => go("roshchodesh")}>{t("nav_moon")}</CardLink>
+        </section>
+
+        {/* ── DESTAQUE DO MÊS ── */}
+        {tribe && (
+          <section className="fade-up" style={cardStyle}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <IconTile accent="calendar" icon="tribe" />
+              <CardLabel>{t("tribeOfMonth")}</CardLabel>
+            </div>
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+              <h2 className="cinzel" style={{ fontSize: 26, fontWeight: 700, color: S.text }}>{tribe.symbol} {tribe.tribe}</h2>
+              <span className="hebrew" style={{ fontSize: 22, color: S.text }}>{tribe.heb}</span>
+            </div>
+            <div style={{ fontSize: 14, color: S.textSub }}>
+              {t("stoneLabel")}: <strong style={{ color: S.text }}>{stoneName(tribe, lang)}</strong>
+            </div>
+            <p style={{ fontSize: 14, lineHeight: 1.55, color: S.textSub }}>{tribe.desc[lang] || tribe.desc.pt}</p>
+            {monthFeasts.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {monthFeasts.map(f => (
+                  <span key={f.name} style={{ background: "rgba(212,148,20,0.18)", color: S.text, borderRadius: 999,
+                    padding: "6px 12px", fontSize: 13, fontWeight: 600 }}>{f.name}</span>
+                ))}
+              </div>
+            )}
+            <CardLink onClick={() => go("tribes")}>{t("nav_tribes")}</CardLink>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ExplorePage({ lang = "pt", go }) {
+  const t = useT(lang);
+  const items = [
+    { id: "converter",   icon: "convert",  accent: "parasha",  k: "nav_converter" },
+    { id: "tribes",      icon: "tribe",    accent: "calendar", k: "nav_tribes" },
+    { id: "learn",       icon: "calendar", accent: "feasts",   k: "nav_learn" },
+    { id: "shabat",      icon: "candle",   accent: "shabat",   k: "nav_shabat" },
+    { id: "roshchodesh", icon: "moon",     accent: "moon",     k: "nav_moon" },
+    { id: "verse",       icon: "book",     accent: "calendar", k: "nav_verse" },
+    { id: "settings",    icon: "settings", accent: "parasha",  k: "nav_settings" },
+  ];
+  return (
+    <div style={{ maxWidth: 900, margin: "0 auto", padding: "24px 16px 100px" }}>
+      <SectionTitle sub={t("exploreSub")}>{t("nav_explore")}</SectionTitle>
+      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))" }}>
+        {items.map(it => (
+          <button key={it.id} onClick={() => go(it.id)} style={{
+            background: S.bgCard, border: `1px solid ${S.divider}`, borderRadius: 20, padding: 16,
+            display: "flex", alignItems: "center", gap: 14, cursor: "pointer", textAlign: "left", minHeight: 76,
+            boxShadow: S.isDark ? "none" : "0 1px 2px rgba(8,40,72,0.05), 0 6px 18px rgba(8,40,72,0.06)",
+            fontFamily: "'Inter', sans-serif",
+          }}>
+            <IconTile accent={it.accent} icon={it.icon} size={48} />
+            <span style={{ fontSize: 16, fontWeight: 700, color: S.text }}>{t(it.k)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TribesPage({ lang = "pt" }) {
+  const t = useT(lang);
+  const todayHeb = useMemo(() => getTodayHebrew(), []);
+  const list = [...TRIBES].sort((a, b) => a.monthId - b.monthId);
+  return (
+    <div style={{ maxWidth: 1060, margin: "0 auto", padding: "24px 16px 100px" }}>
+      <PageTitle icon="tribe" title={t("nav_tribes")} sub={t("tribesSub")} />
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 320px), 1fr))" }}>
+        {list.map(tr => {
+          const isNow = tr.monthId === todayHeb.month;
+          const quals = tr.qualities?.[lang] || tr.qualities?.pt || [];
+          return (
+            <article key={tr.monthId} style={{
+              background: S.bgCard, borderRadius: 22, padding: 20, display: "flex", flexDirection: "column", gap: 10,
+              border: isNow ? `2px solid ${S.fill}` : `1px solid ${S.divider}`,
+              boxShadow: S.isDark ? "none" : "0 1px 2px rgba(8,40,72,0.05), 0 8px 22px rgba(8,40,72,0.07)",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: S.textMuted }}>
+                  {t("monthN").replace("{n}", tr.monthId)} · {tr.monthName}
+                </span>
+                {isNow && <span style={{ background: S.fill, color: S.onFill, borderRadius: 999, padding: "3px 10px", fontSize: 12, fontWeight: 700 }}>{t("tribeOfMonth")}</span>}
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+                <h2 className="cinzel" style={{ fontSize: 24, fontWeight: 700, color: S.text }}>{tr.symbol} {tr.tribe}</h2>
+                <span className="hebrew" style={{ fontSize: 22, color: S.text }}>{tr.heb}</span>
+              </div>
+              <div style={{ fontSize: 14, color: S.textSub }}>
+                {t("stoneLabel")} ({tr.stonePos}/12): <strong style={{ color: S.text }}>{stoneName(tr, lang)}</strong>
+                {tr.stoneHeb ? <span className="hebrew" style={{ marginLeft: 8, color: S.text }}>{tr.stoneHeb}</span> : null}
+              </div>
+              <p style={{ fontSize: 14, lineHeight: 1.55, color: S.textSub }}>{tr.desc[lang] || tr.desc.pt}</p>
+              {quals.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {quals.map(q => <span key={q} style={{ background: S.bgGlass, color: S.text, borderRadius: 999, padding: "5px 11px", fontSize: 13, fontWeight: 600 }}>{q}</span>)}
+                </div>
+              )}
+              <p style={{ fontSize: 13, lineHeight: 1.55, fontStyle: "italic", color: S.textSub, borderLeft: `3px solid ${S.fill}`, paddingLeft: 12 }}>
+                {tr.blessing[lang] || tr.blessing.pt}
+              </p>
+              <div style={{ fontSize: 13, color: S.textMuted }}>{tr.scripture}</div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ─── APP ──────────────────────────────────────────────────────────────────────
 
 export default function App() {
-  const [activeTab,   setActiveTab]   = useState("calendar");
-  const [theme,       setTheme]       = useState(DARK_THEME);
+  const [activeTab,   setActiveTab]   = useState("home");
+  const [theme,       setThemeState]  = useState(() => {
+    try { return localStorage.getItem("moedim_theme") === "dark" ? DARK_THEME : LIGHT_THEME; } catch(_) { return LIGHT_THEME; }
+  });
+  const setTheme = (th) => {
+    Object.assign(S, th); setThemeState(th);
+    try { localStorage.setItem("moedim_theme", th.isDark ? "dark" : "light"); } catch(_) {}
+  };
+  // Garante que S acompanha o tema já na primeira renderização
+  Object.assign(S, theme);
   const [lang,        setLang]        = useState(() => {
     try { return localStorage.getItem("moedin_lang") || "pt"; } catch(_) { return "pt"; }
   });
   const [notifPrefs,  setNotifPrefs]  = useState({
     shabat: true, feasts: true, parasha: true, rosh: false, verse: false,
   });
+
+  // Navegar sempre leva ao topo da página (inclusive ao tocar na mesma aba)
+  const goTab = useCallback((id) => {
+    setActiveTab(id);
+    try { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); } catch(_) { window.scrollTo(0, 0); }
+  }, []);
+  useEffect(() => {
+    try { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); } catch(_) { window.scrollTo(0, 0); }
+  }, [activeTab]);
 
   // Keep S proxy in sync with chosen theme
   useEffect(() => { Object.assign(S, theme); }, [theme]);
@@ -5958,18 +6415,24 @@ export default function App() {
     try { localStorage.setItem("moedin_lang", lang); } catch(_) {}
   }, [lang]);
 
-  // Mantém os alertas nativos sincronizados quando idioma ou preferências mudam.
+  // Agenda (ou reagenda) as notificações recorrentes sempre que as
+  // preferências mudarem — só tem efeito real se a permissão já foi
+  // concedida e estamos no app nativo (Android/iOS).
   useEffect(() => {
     let cancelled = false;
     notifGetPermission().then(perm => {
-      if (!cancelled && perm === "granted") {
-        void scheduleRecurringNotifications(notifPrefs, lang);
+      if (cancelled) return;
+      if (perm === "granted") {
+        scheduleRecurringNotifications(notifPrefs, lang);
       }
     });
     return () => { cancelled = true; };
   }, [notifPrefs, lang]);
 
   const pages = {
+    home:        <HomePage        lang={lang} go={goTab} />,
+    explore:     <ExplorePage     lang={lang} go={goTab} />,
+    tribes:      <TribesPage      lang={lang} />,
     calendar:    <CalendarPage    lang={lang} />,
     converter:   <ConverterPage   lang={lang} />,
     parasha:     <ParashaPage     lang={lang} />,
@@ -5979,7 +6442,7 @@ export default function App() {
     verse:       <VersePage       lang={lang} />,
     learn:       <LearnPage       lang={lang} />,
     settings:    <SettingsPage    lang={lang} setLang={setLang}
-                   theme={theme} setTheme={(t) => { Object.assign(S, t); setTheme(t); }}
+                   theme={theme} setTheme={setTheme}
                    notifPrefs={notifPrefs} setNotifPrefs={setNotifPrefs} />,
   };
 
@@ -5987,7 +6450,7 @@ export default function App() {
     <>
       <style>{buildCSS(theme)}</style>
 
-      <Navigation active={activeTab} setActive={setActiveTab} lang={lang} setLang={setLang} />
+      <Navigation active={activeTab} setActive={goTab} lang={lang} setLang={setLang} />
 
       {/* Notification manager */}
       <div style={{ maxWidth: 960, margin: "12px auto 0", padding: "0 16px" }}>
@@ -6006,20 +6469,20 @@ export default function App() {
         textAlign: "center", padding: "32px 16px 90px",
         borderTop: `1px solid ${S.navBorder}`,
         background: S.isDark
-          ? "linear-gradient(180deg, transparent, rgba(6,15,42,0.8))"
-          : "linear-gradient(180deg, transparent, rgba(234,226,212,0.5))",
+          ? "linear-gradient(180deg, transparent, rgba(5,29,54,0.8))"
+          : "linear-gradient(180deg, transparent, rgba(231,238,244,0.7))",
       }}>
         {/* gold divider */}
         <div style={{ display:"flex", alignItems:"center", gap:12, maxWidth:300, margin:"0 auto 20px" }}>
           <div style={{ flex:1, height:1, background:`linear-gradient(90deg, transparent, ${S.goldBorder})` }}/>
-          <MenorahLogo size={48} glow={false} />
+          <MenorahLogo size={28} glow={false} />
           <div style={{ flex:1, height:1, background:`linear-gradient(90deg, ${S.goldBorder}, transparent)` }}/>
         </div>
         <div className="hebrew" style={{ color:S.gold, fontSize:17, marginBottom:6, opacity:0.9 }}>
           שַׁבָּת שָׁלוֹם
         </div>
         <div className="cinzel" style={{ color:S.textMuted, fontSize:11, letterSpacing:"0.08em" }}>
-          MOEDIM360 - CALENDÁRIO BÍBLICO
+          MOEDIM360 — CALENDÁRIO BÍBLICO • מוֹעֲדִים
         </div>
         <div style={{ color:S.textMuted, fontSize:10, marginTop:4, fontFamily:"'Inter',sans-serif" }}>
           Encontros Marcados pelo Eterno

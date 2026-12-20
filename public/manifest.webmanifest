@@ -4,8 +4,8 @@
   "description": "Calendário bíblico hebraico com festas, parashot, Shabat, Rosh Chodesh, conversor de datas e versículo do dia.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B1225",
-  "theme_color": "#0B1225",
+  "background_color": "#F7F3EA",
+  "theme_color": "#082848",
   "orientation": "portrait-primary",
   "lang": "pt-BR",
   "icons": [
