@@ -10,6 +10,7 @@ import "../fonts/noto-serif-hebrew/600.css";
 import VERSES_360 from "./verses360";
 import { getParashaComments } from "./parashaComentarios";
 import { MONTH_INFO } from "./mesesComentarios";
+import PARASHA_TIPOS from "./parashaTipos";
 import LOGO_URL from "../assets/logo-moedim360.png";
 import { useState, useEffect, useMemo, useCallback } from "react";
 
@@ -1079,12 +1080,6 @@ function getParashaByDate(dateStr, list = PARASHOT_ALL) {
   return best;
 }
 
-// Aproxima a Parashat correspondente a uma data de nascimento (qualquer ano)
-// usando o ciclo de leituras 5787 (10/2026 a 10/2027), que cobre o ano inteiro.
-// Retorna a porção diária (aliá) da parashá atual, seguindo o sistema
-// tradicional de estudo diário (Chitas): Domingo = 1ª aliá, Segunda = 2ª,
-// ..., Sábado = 7ª aliá — assim, ao ler uma pequena parte por dia,
-// completa-se a leitura de toda a Parashat HaShavua até o Shabat.
 function getDailyPortion(parasha, lang = "pt") {
   if (!parasha) return null;
   const dayIdx = getHebrewCivilDate().getDay(); // 0=Dom ... 6=Sáb — já ajustado para virar às 18h
@@ -1099,12 +1094,73 @@ function getDailyPortion(parasha, lang = "pt") {
   };
 }
 
-function getParashaForBirthday(month, day) {
-  // Ciclo 5787: de Bereshit (10/10/2026) até Ha'azinu (09/10/2027) — cobre o ano todo.
-  // De 10/10 a 31/12 → 2026; de 01/01 a 09/10 → 2027.
-  const year = (month > 10 || (month === 10 && day >= 10)) ? 2026 : 2027;
-  const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  return getParashaByDate(dateStr, PARASHOT_5787);
+// Parashá da semana de nascimento (qualquer ano): é a leitura do Shabat da semana (dom–sáb) da data.
+// Usa a tabela exata por tipo de ano hebraico (PARASHA_TIPOS), validada contra o Hebcal (anos 5600–6000).
+const HEB_FMT = typeof Intl !== "undefined" ? new Intl.DateTimeFormat("en-u-ca-hebrew", { year: "numeric", month: "long", day: "numeric" }) : null;
+function hebPartsOf(date) {
+  const parts = HEB_FMT.formatToParts(date);
+  const get = (t) => (parts.find(p => p.type === t) || {}).value || "";
+  return { year: parseInt(get("year").replace(/\D/g, ""), 10), month: get("month"), day: parseInt(get("day"), 10) };
+}
+const _rhCache = {};
+function roshHashanaDate(hebYear) {
+  if (_rhCache[hebYear]) return new Date(_rhCache[hebYear]);
+  const g = hebYear - 3761;
+  const d = new Date(g, 8, 1, 12);
+  for (let i = 0; i < 50; i++) {
+    const p = hebPartsOf(d);
+    if (/tishri/i.test(p.month) && p.day === 1 && p.year === hebYear) { _rhCache[hebYear] = d.getTime(); return new Date(d); }
+    d.setDate(d.getDate() + 1);
+  }
+  return null;
+}
+const PARASHA_EXTRA = {
+  "Chukat":    { name:"Chukat",    heb:"חֻקַּת",     ref:"Nm 19:1–22:1",   haftara:"Jz 11:1–33",  theme:"A novilha vermelha e a morte de Miriam e Aarão" },
+  "Balak":     { name:"Balak",     heb:"בָּלָק",     ref:"Nm 22:2–25:9",   haftara:"Mq 5:6–6:8",  theme:"Balaão e as bênçãos que o Eterno transforma" },
+  "Matot":     { name:"Matot",     heb:"מַּטּוֹת",  ref:"Nm 30:2–32:42",  haftara:"Jr 1:1–2:3",  theme:"Os votos e a conquista de Midiã" },
+  "Masei":     { name:"Masei",     heb:"מַסְעֵי",   ref:"Nm 33:1–36:13",  haftara:"Jr 2:4–28; 3:4", theme:"As etapas da jornada e as cidades de refúgio" },
+  "Nitzavim":  { name:"Nitzavim",  heb:"נִצָּבִים", ref:"Dt 29:9–30:20",  haftara:"Is 61:10–63:9", theme:"A aliança renovada: escolhe a vida" },
+  "Vayelech":  { name:"Vayelech",  heb:"וַיֵּלֶךְ",  ref:"Dt 31:1–31:30",  haftara:"Os 14:2–10; Mq 7:18–20", theme:"Moisés passa o bastão a Josué" },
+};
+const PARASHA_FESTA = {
+  RH:  { name:"Rosh Hashaná",       heb:"רֹאשׁ הַשָּׁנָה" },
+  YK:  { name:"Yom Kippur",         heb:"יוֹם כִּפּוּר" },
+  SUK: { name:"Shabat de Sucot",    heb:"שַׁבָּת סֻכּוֹת" },
+  SHM: { name:"Shemini Atzeret / Simchat Torá", heb:"שְׁמִינִי עֲצֶרֶת" },
+  PES: { name:"Shabat de Pessach",  heb:"שַׁבָּת פֶּסַח" },
+  SHA: { name:"Shavuot",            heb:"שָׁבוּעוֹת" },
+};
+function parashaObjectByName(name) {
+  let p = PARASHOT_ALL.find(x => x.name === name);
+  if (p) return p;
+  if (PARASHA_EXTRA[name]) return PARASHA_EXTRA[name];
+  if (name.includes("-")) {
+    const parts = name.split("-").map(n => PARASHOT_ALL.find(x => x.name === n) || PARASHA_EXTRA[n]).filter(Boolean);
+    if (parts.length) {
+      return { name, heb: parts.map(x => x.heb).join(" - "), ref: parts.map(x => x.ref).join(" + "),
+        haftara: parts[parts.length - 1].haftara, theme: parts.map(x => x.theme).filter(Boolean).join(" · ") };
+    }
+  }
+  return { name, heb: "", ref: "" };
+}
+function getParashaForBirthday(year, month, day, israel = false) {
+  try {
+    const g = new Date(year, month - 1, day, 12);
+    const sh = new Date(g); sh.setDate(sh.getDate() + ((6 - g.getDay() + 7) % 7));   // Shabat da semana
+    const Y = hebPartsOf(sh).year;
+    const rh = roshHashanaDate(Y), rhNext = roshHashanaDate(Y + 1);
+    if (!rh || !rhNext) return null;
+    const days = Math.round((rhNext - rh) / 864e5);
+    const first = new Date(rh); first.setDate(first.getDate() + ((6 - rh.getDay() + 7) % 7));
+    const w = Math.round((sh - first) / (7 * 864e5));
+    const arr = (PARASHA_TIPOS[`${israel ? "I" : "D"}${rh.getDay()}-${days}`] || "").split(",");
+    const entry = arr[w];
+    if (!entry) return null;
+    const base = entry.startsWith("#")
+      ? { ...(PARASHA_FESTA[entry.slice(1)] || { name: entry.slice(1), heb: "" }), ref: "", theme: "Neste Shabat a leitura é a da festa." }
+      : parashaObjectByName(entry);
+    return { ...base, shabatDate: sh };
+  } catch (_) { return null; }
 }
 
 function getCurrentParasha() {
@@ -1906,6 +1962,7 @@ const T = {
   // ── Navegação ──────────────────────────────────────
   nav_home:       { pt:"Início", en:"Home", es:"Inicio", fr:"Accueil", de:"Start", he:"בַּיִת", ru:"Главная" },
   nav_explore:    { pt:"Explorar", en:"Explore", es:"Explorar", fr:"Explorer", de:"Entdecken", he:"גִּלּוּי", ru:"Ещё" },
+  birthShabat: { pt:"Shabat da semana do nascimento", en:"Shabbat of the week of birth", es:"Shabat de la semana del nacimiento", fr:"Chabbat de la semaine de naissance", de:"Schabbat der Geburtswoche", he:"שַׁבָּת שְׁבוּעַ הַלֵּדָה", ru:"Шаббат недели рождения" },
   tagline: { pt:"Os tempos determinados pelo Eterno", en:"The appointed times of the Eternal", es:"Los tiempos señalados por el Eterno", fr:"Les temps fixés par l'Éternel", de:"Die festgesetzten Zeiten des Ewigen", he:"מוֹעֲדֵי יְהוָה", ru:"Назначенные времена Вечного" },
   nav_tribes:     { pt:"Tribos", en:"Tribes", es:"Tribus", fr:"Tribus", de:"Stämme", he:"שְׁבָטִים", ru:"Колена" },
   exploreSub:     { pt:"Tudo o que o Moedim360 oferece", en:"Everything Moedim360 offers", es:"Todo lo que ofrece Moedim360", fr:"Tout ce que Moedim360 propose", de:"Alles, was Moedim360 bietet", he:"כָּל מָה שֶׁ-Moedim360 מַצִּיעַ", ru:"Всё, что предлагает Moedim360" },
@@ -3984,8 +4041,6 @@ function LearnPage({ lang = "pt" }) {
   );
 }
 
-// ─── PWA INSTALL BUTTON (for in-page placement) ─────────────────────────────────
-
 function InstallButton({ lang = "pt", style = {} }) {
   const t = useT(lang);
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -4490,7 +4545,7 @@ function ConverterPage({ lang = "pt" }) {
     const tribe = TRIBE_BY_MONTH[hd.month] || null;
     const feast = findFeastForHebDate(hd, new Date(y, m-1, d));
     const weekday = new Date(y,m-1,d).toLocaleDateString(localeMap[lang] || "pt-BR",{weekday:"long"});
-    const parasha = getParashaForBirthday(m, d);
+    const parasha = getParashaForBirthday(y, m, d);
     // Próximo aniversário hebraico (ano corrente gregoriano)
     setBirthResult({ hd, tribe, feast, weekday, parasha, gDate: new Date(y,m-1,d) });
   }
@@ -4503,7 +4558,7 @@ function ConverterPage({ lang = "pt" }) {
     const feast = findFeastForHebDate(hd, new Date(y, m-1, d));
     const weekdayHeb = ["Yom Rishon","Yom Sheni","Yom Shlishi","Yom Revi'i","Yom Chamishi","Yom Shishi","Shabat"];
     const wday = new Date(y,m-1,d).getDay();
-    const parasha = getParashaForBirthday(m, d);
+    const parasha = getParashaForBirthday(y, m, d);
     setConvResult({ hd, tribe, feast, weekdayHeb: weekdayHeb[wday], wday, parasha });
   }
 
@@ -4736,6 +4791,11 @@ function ConverterPage({ lang = "pt" }) {
                       <div>
                         <div style={{color:S.text,fontWeight:700,fontSize:18}}>{birthResult.parasha.name}</div>
                         <div className="hebrew" style={{color:S.gold,fontSize:22}}>{birthResult.parasha.heb}</div>
+                        {birthResult.parasha.shabatDate && (
+                          <div style={{color:S.textMuted,fontSize:12,marginTop:2}}>
+                            {t("birthShabat")}: {birthResult.parasha.shabatDate.toLocaleDateString(localeMap[lang] || "pt-BR")}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div style={{color:S.textMuted,fontSize:13,marginBottom:8}}>{birthResult.parasha.theme}</div>
