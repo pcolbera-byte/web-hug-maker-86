@@ -2276,7 +2276,7 @@ const TABS = [
   { id: "verse",       tKey: "nav_verse",     icon: "book"      },
   { id: "settings",    tKey: "nav_settings",  icon: "settings"  },
 ];
-const MAIN_TAB_IDS = ["home", "calendar", "feasts", "parasha", "explore"];
+const MAIN_TAB_IDS = ["home", "calendar", "converter", "parasha", "feasts", "explore"];
 const MAIN_TABS   = MAIN_TAB_IDS.map(id => TABS.find(x => x.id === id));
 
 // Logo oficial Moedim360 (fundo transparente — usar sobre superfícies claras)
@@ -2379,12 +2379,12 @@ function Navigation({ active, setActive, lang, setLang }) {
             <button key={tab.id} onClick={() => setActive(tab.id)} aria-current={on ? "page" : undefined} style={{
               flex: 1, background: "none", border: "none", minHeight: 62,
               display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-              gap: 4, padding: "8px 2px", cursor: "pointer", position: "relative",
+              gap: 4, padding: "8px 1px", cursor: "pointer", position: "relative", minWidth: 0,
             }}>
               {on && <div style={{ position: "absolute", top: 0, left: "50%", transform: "translateX(-50%)",
                 width: 32, height: 3, borderRadius: "0 0 3px 3px", background: S.fill }} />}
-              <Icon name={tab.icon} size={24} color={on ? S.navTextActive : S.navText} strokeWidth={on ? 2.1 : 1.7} />
-              <span style={{ fontSize: 11, fontWeight: on ? 700 : 600, letterSpacing: "0.01em",
+              <Icon name={tab.icon} size={22} color={on ? S.navTextActive : S.navText} strokeWidth={on ? 2.1 : 1.7} />
+              <span style={{ fontSize: "clamp(9.5px, 2.7vw, 11px)", fontWeight: on ? 700 : 600, letterSpacing: 0, whiteSpace: "nowrap",
                 color: on ? S.navTextActive : S.navText, fontFamily: "'Inter', sans-serif" }}>{t(tab.tKey)}</span>
             </button>
           );
@@ -6311,7 +6311,6 @@ function HomePage({ lang = "pt", go }) {
 function ExplorePage({ lang = "pt", go }) {
   const t = useT(lang);
   const items = [
-    { id: "converter",   icon: "convert",  accent: "parasha",  k: "nav_converter" },
     { id: "tribes",      icon: "tribe",    accent: "calendar", k: "nav_tribes" },
     { id: "learn",       icon: "calendar", accent: "feasts",   k: "nav_learn" },
     { id: "shabat",      icon: "candle",   accent: "shabat",   k: "nav_shabat" },
