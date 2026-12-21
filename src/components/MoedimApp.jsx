@@ -6292,6 +6292,13 @@ function GuideLink({ path, children, style = {} }) {
   );
 }
 
+function CardFooter({ children }) {
+  return (
+    <div style={{ marginTop: "auto", paddingTop: 8, borderTop: `1px solid ${S.divider}`, display: "flex",
+      alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>{children}</div>
+  );
+}
+
 function CardLink({ onClick, children }) {
   return (
     <button onClick={onClick} style={{
@@ -6339,7 +6346,7 @@ function HomePage({ lang = "pt", go }) {
 
   return (
     <div style={{ maxWidth: 1060, margin: "0 auto", padding: "16px 16px 100px" }}>
-      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", alignItems: "start" }}>
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", alignItems: "stretch" }}>
 
         {/* ── HOJE ── */}
         <section className="fade-up" style={{
@@ -6368,7 +6375,8 @@ function HomePage({ lang = "pt", go }) {
             <span className="hebrew" style={{ fontSize: 26, color: "#FBC35E", lineHeight: 1.3 }}>{todayHeb.monthNameHeb}</span>
           </div>
           <p style={{ fontSize: 16, lineHeight: 1.4, marginTop: 2 }}>{cap(fmtLong(now))}</p>
-          <div style={{ height: 1, background: "rgba(247,243,234,0.22)", margin: "12px 0 10px" }} />
+          <div style={{ flex: 1, minHeight: 12 }} />
+          <div style={{ height: 1, background: "rgba(247,243,234,0.22)", margin: "0 0 10px" }} />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
               <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.1em", color: "#E7EEF4", textTransform: "uppercase" }}>{t("biblicalMonth")}</span>
@@ -6424,7 +6432,7 @@ function HomePage({ lang = "pt", go }) {
               background: S.isDark ? S.fill : "#0F3F86", color: S.isDark ? S.onFill : "#F7F3EA",
               fontSize: 15, fontWeight: 700, fontFamily: "'Inter', sans-serif",
             }}>{t("nav_feasts")}</button>
-            <GuideLink path="/festas-biblicas">{t("guideFeasts")}</GuideLink>
+            <CardFooter><GuideLink path="/festas-biblicas" style={{ marginTop: 0 }}>{t("guideFeasts")}</GuideLink></CardFooter>
           </section>
         )}
 
@@ -6445,8 +6453,10 @@ function HomePage({ lang = "pt", go }) {
               <br />{dailyPortion.ref}
             </div>
           )}
-          <CardLink onClick={() => go("parasha")}>{t("nav_parasha")}</CardLink>
-          <GuideLink path="/parashat-hashavua">{t("guideParashot")}</GuideLink>
+          <CardFooter>
+            <CardLink onClick={() => go("parasha")}>{t("nav_parasha")}</CardLink>
+            <GuideLink path="/parashat-hashavua">{t("guideParashot")}</GuideLink>
+          </CardFooter>
         </section>
 
         {/* ── SHABAT ── */}
@@ -6461,7 +6471,7 @@ function HomePage({ lang = "pt", go }) {
             </h2>
             <span className="hebrew" style={{ fontSize: 22, color: "#A85E35" }}>שַׁבָּת</span>
           </div>
-          <CardLink onClick={() => go("shabat")}>{t("shabatTimes")}</CardLink>
+          <CardFooter><CardLink onClick={() => go("shabat")}>{t("shabatTimes")}</CardLink></CardFooter>
         </section>
 
         {/* ── LUA ── */}
@@ -6481,8 +6491,10 @@ function HomePage({ lang = "pt", go }) {
               )}
             </div>
           </div>
-          <CardLink onClick={() => go("roshchodesh")}>{t("nav_moon")}</CardLink>
-          <GuideLink path="/rosh-chodesh">{t("guideMonths")}</GuideLink>
+          <CardFooter>
+            <CardLink onClick={() => go("roshchodesh")}>{t("nav_moon")}</CardLink>
+            <GuideLink path="/rosh-chodesh">{t("guideMonths")}</GuideLink>
+          </CardFooter>
         </section>
 
         {/* ── DESTAQUE DO MÊS ── */}
@@ -6508,21 +6520,40 @@ function HomePage({ lang = "pt", go }) {
                 ))}
               </div>
             )}
-            <CardLink onClick={() => go("tribes")}>{t("nav_tribes")}</CardLink>
+            <CardFooter><CardLink onClick={() => go("tribes")}>{t("nav_tribes")}</CardLink></CardFooter>
           </section>
         )}
 
         {/* ── GUIAS ── */}
-        <section className="fade-up" style={cardStyle}>
+        <section className="fade-up" style={{ ...cardStyle, gridColumn: "1 / -1" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <IconTile accent="calendar" icon="book" />
             <CardLabel>{t("guidesTitle")}</CardLabel>
           </div>
-          <GuideLink path="/festas-biblicas">{t("guideFeasts")}</GuideLink>
-          <GuideLink path="/parashat-hashavua">{t("guideParashot")}</GuideLink>
-          <GuideLink path="/rosh-chodesh">{t("guideMonths")}</GuideLink>
-          <GuideLink path="/conversor-calendario-hebraico">{t("guideConverter")}</GuideLink>
-          <CardLink onClick={() => go("learn")}>{t("nav_learn")}</CardLink>
+          <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))" }}>
+            {[
+              { path: "/festas-biblicas", emoji: "🎺", k: "guideFeasts", bg: "linear-gradient(135deg,#7A4A12 0%,#D49414 100%)" },
+              { path: "/parashat-hashavua", emoji: "📜", k: "guideParashot", bg: "linear-gradient(135deg,#0B3A82 0%,#2F6FBF 100%)" },
+              { path: "/rosh-chodesh", emoji: "🌙", k: "guideMonths", bg: "linear-gradient(135deg,#2A3B63 0%,#58738C 100%)" },
+              { path: "/conversor-calendario-hebraico", emoji: "🔄", k: "guideConverter", bg: "linear-gradient(135deg,#7C3F20 0%,#A85E35 100%)" },
+            ].map(g => (
+              <a key={g.path} {...guideProps(g.path)} style={{
+                background: g.bg, color: "#F7F3EA", borderRadius: 18, padding: "16px 16px 14px", textDecoration: "none",
+                display: "flex", flexDirection: "column", gap: 10, minHeight: 112, justifyContent: "space-between",
+                boxShadow: "0 6px 18px rgba(0,0,0,0.25)", border: "1px solid rgba(247,243,234,0.18)",
+              }}>
+                <span style={{ width: 44, height: 44, borderRadius: 14, background: "rgba(255,253,248,0.18)",
+                  display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }} aria-hidden="true">{g.emoji}</span>
+                <span style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.25 }}>{t(g.k)}</span>
+                <span style={{ fontSize: 12, fontWeight: 600, opacity: 0.85 }}>{t("guideMore")} ↗</span>
+              </a>
+            ))}
+          </div>
+          <button onClick={() => go("learn")} style={{
+            minHeight: 48, borderRadius: 14, border: "none", cursor: "pointer",
+            background: S.isDark ? S.fill : "#0F3F86", color: S.isDark ? S.onFill : "#F7F3EA",
+            fontSize: 15, fontWeight: 700, fontFamily: "'Inter', sans-serif",
+          }}>📖 {t("nav_learn")}</button>
         </section>
       </div>
     </div>
