@@ -2573,119 +2573,6 @@ function CalendarPage({ lang = "pt" }) {
         </div>
       )}
 
-      {/* ══ HERO HEADER ══ */}
-      <div className="fade-up" style={{
-        background: S.isDark
-          ? "linear-gradient(145deg, rgba(22,39,84,0.9) 0%, rgba(10,27,69,0.95) 100%)"
-          : "linear-gradient(145deg, rgba(255,253,248,0.95) 0%, rgba(244,239,230,0.98) 100%)",
-        border: `1px solid ${S.goldBorder}`,
-        borderRadius: 24, padding: "28px 28px 24px",
-        marginBottom: 20,
-        boxShadow: S.isDark
-          ? `0 8px 48px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06), 0 0 0 1px ${S.goldBorder}`
-          : `0 4px 32px rgba(0,0,0,0.08)`,
-        position: "relative", overflow: "hidden",
-      }}>
-        {/* subtle arch pattern */}
-        <div style={{ position:"absolute", top:-60, right:-40, width:200, height:200,
-          borderRadius:"50%", border:`1px solid ${S.goldBorder}`, opacity:0.3, pointerEvents:"none" }}/>
-        <div style={{ position:"absolute", top:-90, right:-70, width:280, height:280,
-          borderRadius:"50%", border:`1px solid ${S.goldBorder}`, opacity:0.15, pointerEvents:"none" }}/>
-
-        <div style={{ position:"relative", display:"flex", flexWrap:"wrap", gap:20, alignItems:"flex-start" }}>
-          {/* Left: Hebrew date */}
-          <div style={{ flex:"1 1 200px" }}>
-            <div style={{ color:S.textMuted, fontSize:10, fontWeight:700, letterSpacing:"0.12em",
-              textTransform:"uppercase", marginBottom:8 }}>{t("todayLabel")}</div>
-            <div className="cinzel gold-shimmer" style={{ fontSize:34, fontWeight:900, lineHeight:1, marginBottom:4 }}>
-              {todayHeb.day} de {todayHeb.monthName}
-            </div>
-            <div className="hebrew" style={{ fontSize:26, color:S.gold, lineHeight:1, marginBottom:8 }}>
-              {todayHeb.monthNameHeb} {todayHeb.year}
-            </div>
-            <div style={{ color:S.textMuted, fontSize:13 }}>{todayStr}</div>
-            <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <InstallButton lang={lang} />
-            </div>
-            {inTransition && (
-              <div style={{
-                display: "inline-flex", alignItems: "center", gap: 5,
-                background: "rgba(212,175,55,0.10)", border: `1px solid ${S.gold}44`,
-                borderRadius: 20, padding: "3px 10px", marginTop: 8,
-                fontSize: 10, color: S.gold,
-              }}>
-                <span>🌙</span>
-                <span>{t("hebrewDayAdvanced")}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Right: Quick info tiles */}
-          <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
-            {/* Parasha */}
-            <div style={{ background:S.bgGlass, border:`1px solid ${S.goldBorder}`,
-              borderRadius:16, padding:"12px 16px", minWidth:180 }}>
-              <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:6 }}>
-                <Icon name="scroll" size={13} color={S.gold} />
-                <span style={{ color:S.textMuted, fontSize:10, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("parashatOfDay")}</span>
-              </div>
-              <div className="cinzel" style={{ color:S.goldLight, fontWeight:700, fontSize:14 }}>{parasha?.name}</div>
-              <div className="hebrew" style={{ color:S.gold, fontSize:17, lineHeight:1 }}>{parasha?.heb}</div>
-              {dailyPortion?.ref ? (
-                <>
-                  <div style={{ color:S.text, fontSize:11, fontWeight:700, marginTop:5, paddingTop:5, borderTop:`1px solid ${S.goldBorder}` }}>
-                    📖 {dailyPortion.weekdayName} — {t("aliyahOf").replace("{n}", dailyPortion.aliyahNum)}
-                  </div>
-                  <div style={{ color:S.goldLight, fontSize:11, fontWeight:600, marginTop:1 }}>
-                    {dailyPortion.ref}
-                  </div>
-                  <div style={{ color:S.textMuted, fontSize:9, marginTop:3 }}>
-                    {t("fullWeekRef")}: {parasha?.ref}
-                  </div>
-                </>
-              ) : (
-                <div style={{ color:S.textMuted, fontSize:10, marginTop:2 }}>{parasha?.ref}</div>
-              )}
-              {parasha?.haftara && (
-                <div style={{ color:S.textMuted, fontSize:9, marginTop:4, paddingTop:4, borderTop:`1px solid ${S.goldBorder}` }}>
-                  🎵 {parasha.haftara}
-                </div>
-              )}
-            </div>
-
-            {/* Moon */}
-            <div style={{ background:S.bgGlass, border:`1px solid ${S.goldBorder}`,
-              borderRadius:16, padding:"12px 16px", minWidth:140 }}>
-              <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:6 }}>
-                <Icon name="moon" size={13} color="#a78bfa" />
-                <span style={{ color:S.textMuted, fontSize:10, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("newMoon")}</span>
-              </div>
-              <div style={{ fontSize:28, lineHeight:1, marginBottom:4 }}>{getMoonEmoji(moonPhase)}</div>
-              <div style={{ color:S.textSub, fontSize:11 }}>{getMoonPhaseName(moonPhase)}</div>
-              {nextRC && <div style={{ color:"#a78bfa", fontSize:10, marginTop:3 }}>
-                {Math.ceil((new Date(nextRC.date)-getHebrewCivilDate())/86400000)}d → {nextRC.month}
-              </div>}
-            </div>
-
-            {/* Próxima festa */}
-            {upcomingFeasts[0] && (
-              <div style={{ background:S.goldBg, border:`1px solid ${S.goldBorder}`,
-                borderRadius:16, padding:"12px 16px", minWidth:150 }}>
-                <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:6 }}>
-                  <Icon name="star" size={13} color={S.gold} />
-                  <span style={{ color:S.textMuted, fontSize:10, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("nextFeast")}</span>
-                </div>
-                <div className="cinzel" style={{ color:S.goldLight, fontWeight:700, fontSize:13 }}>{upcomingFeasts[0].feast.name}</div>
-                <div className="hebrew" style={{ color:S.gold, fontSize:16 }}>{upcomingFeasts[0].feast.heb}</div>
-                <div style={{ color:S.gold, fontSize:11, marginTop:3 }}>
-                  {upcomingFeasts[0].daysAway === 0 ? t("todayBang") : upcomingFeasts[0].daysAway === 1 ? t("tomorrowBang") : t("inDays").replace("{n}", upcomingFeasts[0].daysAway)}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* ══ CALENDAR GRID ══ */}
       <GlassCard noPad style={{ marginBottom: 20 }}>
         {/* Month nav header */}
@@ -2847,6 +2734,119 @@ function CalendarPage({ lang = "pt" }) {
           ))}
         </div>
       </GlassCard>
+
+      {/* ══ HERO HEADER ══ */}
+      <div className="fade-up" style={{
+        background: S.isDark
+          ? "linear-gradient(145deg, rgba(22,39,84,0.9) 0%, rgba(10,27,69,0.95) 100%)"
+          : "linear-gradient(145deg, rgba(255,253,248,0.95) 0%, rgba(244,239,230,0.98) 100%)",
+        border: `1px solid ${S.goldBorder}`,
+        borderRadius: 24, padding: "28px 28px 24px",
+        marginBottom: 20,
+        boxShadow: S.isDark
+          ? `0 8px 48px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.06), 0 0 0 1px ${S.goldBorder}`
+          : `0 4px 32px rgba(0,0,0,0.08)`,
+        position: "relative", overflow: "hidden",
+      }}>
+        {/* subtle arch pattern */}
+        <div style={{ position:"absolute", top:-60, right:-40, width:200, height:200,
+          borderRadius:"50%", border:`1px solid ${S.goldBorder}`, opacity:0.3, pointerEvents:"none" }}/>
+        <div style={{ position:"absolute", top:-90, right:-70, width:280, height:280,
+          borderRadius:"50%", border:`1px solid ${S.goldBorder}`, opacity:0.15, pointerEvents:"none" }}/>
+
+        <div style={{ position:"relative", display:"flex", flexWrap:"wrap", gap:20, alignItems:"flex-start" }}>
+          {/* Left: Hebrew date */}
+          <div style={{ flex:"1 1 200px" }}>
+            <div style={{ color:S.textMuted, fontSize:10, fontWeight:700, letterSpacing:"0.12em",
+              textTransform:"uppercase", marginBottom:8 }}>{t("todayLabel")}</div>
+            <div className="cinzel gold-shimmer" style={{ fontSize:34, fontWeight:900, lineHeight:1, marginBottom:4 }}>
+              {todayHeb.day} de {todayHeb.monthName}
+            </div>
+            <div className="hebrew" style={{ fontSize:26, color:S.gold, lineHeight:1, marginBottom:8 }}>
+              {todayHeb.monthNameHeb} {todayHeb.year}
+            </div>
+            <div style={{ color:S.textMuted, fontSize:13 }}>{todayStr}</div>
+            <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <InstallButton lang={lang} />
+            </div>
+            {inTransition && (
+              <div style={{
+                display: "inline-flex", alignItems: "center", gap: 5,
+                background: "rgba(212,175,55,0.10)", border: `1px solid ${S.gold}44`,
+                borderRadius: 20, padding: "3px 10px", marginTop: 8,
+                fontSize: 10, color: S.gold,
+              }}>
+                <span>🌙</span>
+                <span>{t("hebrewDayAdvanced")}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Quick info tiles */}
+          <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
+            {/* Parasha */}
+            <div style={{ background:S.bgGlass, border:`1px solid ${S.goldBorder}`,
+              borderRadius:16, padding:"12px 16px", minWidth:180 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:6 }}>
+                <Icon name="scroll" size={13} color={S.gold} />
+                <span style={{ color:S.textMuted, fontSize:10, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("parashatOfDay")}</span>
+              </div>
+              <div className="cinzel" style={{ color:S.goldLight, fontWeight:700, fontSize:14 }}>{parasha?.name}</div>
+              <div className="hebrew" style={{ color:S.gold, fontSize:17, lineHeight:1 }}>{parasha?.heb}</div>
+              {dailyPortion?.ref ? (
+                <>
+                  <div style={{ color:S.text, fontSize:11, fontWeight:700, marginTop:5, paddingTop:5, borderTop:`1px solid ${S.goldBorder}` }}>
+                    📖 {dailyPortion.weekdayName} — {t("aliyahOf").replace("{n}", dailyPortion.aliyahNum)}
+                  </div>
+                  <div style={{ color:S.goldLight, fontSize:11, fontWeight:600, marginTop:1 }}>
+                    {dailyPortion.ref}
+                  </div>
+                  <div style={{ color:S.textMuted, fontSize:9, marginTop:3 }}>
+                    {t("fullWeekRef")}: {parasha?.ref}
+                  </div>
+                </>
+              ) : (
+                <div style={{ color:S.textMuted, fontSize:10, marginTop:2 }}>{parasha?.ref}</div>
+              )}
+              {parasha?.haftara && (
+                <div style={{ color:S.textMuted, fontSize:9, marginTop:4, paddingTop:4, borderTop:`1px solid ${S.goldBorder}` }}>
+                  🎵 {parasha.haftara}
+                </div>
+              )}
+            </div>
+
+            {/* Moon */}
+            <div style={{ background:S.bgGlass, border:`1px solid ${S.goldBorder}`,
+              borderRadius:16, padding:"12px 16px", minWidth:140 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:6 }}>
+                <Icon name="moon" size={13} color="#a78bfa" />
+                <span style={{ color:S.textMuted, fontSize:10, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("newMoon")}</span>
+              </div>
+              <div style={{ fontSize:28, lineHeight:1, marginBottom:4 }}>{getMoonEmoji(moonPhase)}</div>
+              <div style={{ color:S.textSub, fontSize:11 }}>{getMoonPhaseName(moonPhase)}</div>
+              {nextRC && <div style={{ color:"#a78bfa", fontSize:10, marginTop:3 }}>
+                {Math.ceil((new Date(nextRC.date)-getHebrewCivilDate())/86400000)}d → {nextRC.month}
+              </div>}
+            </div>
+
+            {/* Próxima festa */}
+            {upcomingFeasts[0] && (
+              <div style={{ background:S.goldBg, border:`1px solid ${S.goldBorder}`,
+                borderRadius:16, padding:"12px 16px", minWidth:150 }}>
+                <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:6 }}>
+                  <Icon name="star" size={13} color={S.gold} />
+                  <span style={{ color:S.textMuted, fontSize:10, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("nextFeast")}</span>
+                </div>
+                <div className="cinzel" style={{ color:S.goldLight, fontWeight:700, fontSize:13 }}>{upcomingFeasts[0].feast.name}</div>
+                <div className="hebrew" style={{ color:S.gold, fontSize:16 }}>{upcomingFeasts[0].feast.heb}</div>
+                <div style={{ color:S.gold, fontSize:11, marginTop:3 }}>
+                  {upcomingFeasts[0].daysAway === 0 ? t("todayBang") : upcomingFeasts[0].daysAway === 1 ? t("tomorrowBang") : t("inDays").replace("{n}", upcomingFeasts[0].daysAway)}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -6292,6 +6292,13 @@ function GuideLink({ path, children, style = {} }) {
   );
 }
 
+function CardFooter({ children }) {
+  return (
+    <div style={{ marginTop: "auto", paddingTop: 8, borderTop: `1px solid ${S.divider}`, display: "flex",
+      alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>{children}</div>
+  );
+}
+
 function CardLink({ onClick, children }) {
   return (
     <button onClick={onClick} style={{
@@ -6339,7 +6346,7 @@ function HomePage({ lang = "pt", go }) {
 
   return (
     <div style={{ maxWidth: 1060, margin: "0 auto", padding: "16px 16px 100px" }}>
-      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", alignItems: "start" }}>
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", alignItems: "stretch" }}>
 
         {/* ── HOJE ── */}
         <section className="fade-up" style={{
@@ -6368,7 +6375,8 @@ function HomePage({ lang = "pt", go }) {
             <span className="hebrew" style={{ fontSize: 26, color: "#FBC35E", lineHeight: 1.3 }}>{todayHeb.monthNameHeb}</span>
           </div>
           <p style={{ fontSize: 16, lineHeight: 1.4, marginTop: 2 }}>{cap(fmtLong(now))}</p>
-          <div style={{ height: 1, background: "rgba(247,243,234,0.22)", margin: "12px 0 10px" }} />
+          <div style={{ flex: 1, minHeight: 12 }} />
+          <div style={{ height: 1, background: "rgba(247,243,234,0.22)", margin: "0 0 10px" }} />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
               <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.1em", color: "#E7EEF4", textTransform: "uppercase" }}>{t("biblicalMonth")}</span>
@@ -6424,7 +6432,7 @@ function HomePage({ lang = "pt", go }) {
               background: S.isDark ? S.fill : "#0F3F86", color: S.isDark ? S.onFill : "#F7F3EA",
               fontSize: 15, fontWeight: 700, fontFamily: "'Inter', sans-serif",
             }}>{t("nav_feasts")}</button>
-            <GuideLink path="/festas-biblicas">{t("guideFeasts")}</GuideLink>
+            <CardFooter><GuideLink path="/festas-biblicas" style={{ marginTop: 0 }}>{t("guideFeasts")}</GuideLink></CardFooter>
           </section>
         )}
 
@@ -6445,8 +6453,10 @@ function HomePage({ lang = "pt", go }) {
               <br />{dailyPortion.ref}
             </div>
           )}
-          <CardLink onClick={() => go("parasha")}>{t("nav_parasha")}</CardLink>
-          <GuideLink path="/parashat-hashavua">{t("guideParashot")}</GuideLink>
+          <CardFooter>
+            <CardLink onClick={() => go("parasha")}>{t("nav_parasha")}</CardLink>
+            <GuideLink path="/parashat-hashavua">{t("guideParashot")}</GuideLink>
+          </CardFooter>
         </section>
 
         {/* ── SHABAT ── */}
@@ -6461,7 +6471,7 @@ function HomePage({ lang = "pt", go }) {
             </h2>
             <span className="hebrew" style={{ fontSize: 22, color: "#A85E35" }}>שַׁבָּת</span>
           </div>
-          <CardLink onClick={() => go("shabat")}>{t("shabatTimes")}</CardLink>
+          <CardFooter><CardLink onClick={() => go("shabat")}>{t("shabatTimes")}</CardLink></CardFooter>
         </section>
 
         {/* ── LUA ── */}
@@ -6481,8 +6491,10 @@ function HomePage({ lang = "pt", go }) {
               )}
             </div>
           </div>
-          <CardLink onClick={() => go("roshchodesh")}>{t("nav_moon")}</CardLink>
-          <GuideLink path="/rosh-chodesh">{t("guideMonths")}</GuideLink>
+          <CardFooter>
+            <CardLink onClick={() => go("roshchodesh")}>{t("nav_moon")}</CardLink>
+            <GuideLink path="/rosh-chodesh">{t("guideMonths")}</GuideLink>
+          </CardFooter>
         </section>
 
         {/* ── DESTAQUE DO MÊS ── */}
@@ -6508,21 +6520,40 @@ function HomePage({ lang = "pt", go }) {
                 ))}
               </div>
             )}
-            <CardLink onClick={() => go("tribes")}>{t("nav_tribes")}</CardLink>
+            <CardFooter><CardLink onClick={() => go("tribes")}>{t("nav_tribes")}</CardLink></CardFooter>
           </section>
         )}
 
         {/* ── GUIAS ── */}
-        <section className="fade-up" style={cardStyle}>
+        <section className="fade-up" style={{ ...cardStyle, gridColumn: "1 / -1" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <IconTile accent="calendar" icon="book" />
             <CardLabel>{t("guidesTitle")}</CardLabel>
           </div>
-          <GuideLink path="/festas-biblicas">{t("guideFeasts")}</GuideLink>
-          <GuideLink path="/parashat-hashavua">{t("guideParashot")}</GuideLink>
-          <GuideLink path="/rosh-chodesh">{t("guideMonths")}</GuideLink>
-          <GuideLink path="/conversor-calendario-hebraico">{t("guideConverter")}</GuideLink>
-          <CardLink onClick={() => go("learn")}>{t("nav_learn")}</CardLink>
+          <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))" }}>
+            {[
+              { path: "/festas-biblicas", emoji: "🎺", k: "guideFeasts", bg: "linear-gradient(135deg,#7A4A12 0%,#D49414 100%)" },
+              { path: "/parashat-hashavua", emoji: "📜", k: "guideParashot", bg: "linear-gradient(135deg,#0B3A82 0%,#2F6FBF 100%)" },
+              { path: "/rosh-chodesh", emoji: "🌙", k: "guideMonths", bg: "linear-gradient(135deg,#2A3B63 0%,#58738C 100%)" },
+              { path: "/conversor-calendario-hebraico", emoji: "🔄", k: "guideConverter", bg: "linear-gradient(135deg,#7C3F20 0%,#A85E35 100%)" },
+            ].map(g => (
+              <a key={g.path} {...guideProps(g.path)} style={{
+                background: g.bg, color: "#F7F3EA", borderRadius: 18, padding: "16px 16px 14px", textDecoration: "none",
+                display: "flex", flexDirection: "column", gap: 10, minHeight: 112, justifyContent: "space-between",
+                boxShadow: "0 6px 18px rgba(0,0,0,0.25)", border: "1px solid rgba(247,243,234,0.18)",
+              }}>
+                <span style={{ width: 44, height: 44, borderRadius: 14, background: "rgba(255,253,248,0.18)",
+                  display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }} aria-hidden="true">{g.emoji}</span>
+                <span style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.25 }}>{t(g.k)}</span>
+                <span style={{ fontSize: 12, fontWeight: 600, opacity: 0.85 }}>{t("guideMore")} ↗</span>
+              </a>
+            ))}
+          </div>
+          <button onClick={() => go("learn")} style={{
+            minHeight: 48, borderRadius: 14, border: "none", cursor: "pointer",
+            background: S.isDark ? S.fill : "#0F3F86", color: S.isDark ? S.onFill : "#F7F3EA",
+            fontSize: 15, fontWeight: 700, fontFamily: "'Inter', sans-serif",
+          }}>📖 {t("nav_learn")}</button>
         </section>
       </div>
     </div>
