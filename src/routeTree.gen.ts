@@ -10,33 +10,90 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ConversorCalendarioHebraicoRouteImport } from './routes/conversor-calendario-hebraico'
+import { Route as FestasBiblicasRouteImport } from './routes/festas-biblicas'
+import { Route as ParashatHashavuaRouteImport } from './routes/parashat-hashavua'
+import { Route as RoshChodeshRouteImport } from './routes/rosh-chodesh'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConversorCalendarioHebraicoRoute =
+  ConversorCalendarioHebraicoRouteImport.update({
+    id: '/conversor-calendario-hebraico',
+    path: '/conversor-calendario-hebraico',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const FestasBiblicasRoute = FestasBiblicasRouteImport.update({
+  id: '/festas-biblicas',
+  path: '/festas-biblicas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ParashatHashavuaRoute = ParashatHashavuaRouteImport.update({
+  id: '/parashat-hashavua',
+  path: '/parashat-hashavua',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RoshChodeshRoute = RoshChodeshRouteImport.update({
+  id: '/rosh-chodesh',
+  path: '/rosh-chodesh',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/conversor-calendario-hebraico': typeof ConversorCalendarioHebraicoRoute
+  '/festas-biblicas': typeof FestasBiblicasRoute
+  '/parashat-hashavua': typeof ParashatHashavuaRoute
+  '/rosh-chodesh': typeof RoshChodeshRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/conversor-calendario-hebraico': typeof ConversorCalendarioHebraicoRoute
+  '/festas-biblicas': typeof FestasBiblicasRoute
+  '/parashat-hashavua': typeof ParashatHashavuaRoute
+  '/rosh-chodesh': typeof RoshChodeshRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/conversor-calendario-hebraico': typeof ConversorCalendarioHebraicoRoute
+  '/festas-biblicas': typeof FestasBiblicasRoute
+  '/parashat-hashavua': typeof ParashatHashavuaRoute
+  '/rosh-chodesh': typeof RoshChodeshRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/conversor-calendario-hebraico'
+    | '/festas-biblicas'
+    | '/parashat-hashavua'
+    | '/rosh-chodesh'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/conversor-calendario-hebraico'
+    | '/festas-biblicas'
+    | '/parashat-hashavua'
+    | '/rosh-chodesh'
+  id:
+    | '__root__'
+    | '/'
+    | '/conversor-calendario-hebraico'
+    | '/festas-biblicas'
+    | '/parashat-hashavua'
+    | '/rosh-chodesh'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ConversorCalendarioHebraicoRoute: typeof ConversorCalendarioHebraicoRoute
+  FestasBiblicasRoute: typeof FestasBiblicasRoute
+  ParashatHashavuaRoute: typeof ParashatHashavuaRoute
+  RoshChodeshRoute: typeof RoshChodeshRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +105,43 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/conversor-calendario-hebraico': {
+      id: '/conversor-calendario-hebraico'
+      path: '/conversor-calendario-hebraico'
+      fullPath: '/conversor-calendario-hebraico'
+      preLoaderRoute: typeof ConversorCalendarioHebraicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/festas-biblicas': {
+      id: '/festas-biblicas'
+      path: '/festas-biblicas'
+      fullPath: '/festas-biblicas'
+      preLoaderRoute: typeof FestasBiblicasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/parashat-hashavua': {
+      id: '/parashat-hashavua'
+      path: '/parashat-hashavua'
+      fullPath: '/parashat-hashavua'
+      preLoaderRoute: typeof ParashatHashavuaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rosh-chodesh': {
+      id: '/rosh-chodesh'
+      path: '/rosh-chodesh'
+      fullPath: '/rosh-chodesh'
+      preLoaderRoute: typeof RoshChodeshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ConversorCalendarioHebraicoRoute: ConversorCalendarioHebraicoRoute,
+  FestasBiblicasRoute: FestasBiblicasRoute,
+  ParashatHashavuaRoute: ParashatHashavuaRoute,
+  RoshChodeshRoute: RoshChodeshRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

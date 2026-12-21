@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 const MoedimApp = lazy(() => import("../components/MoedimApp.jsx"));
@@ -110,6 +110,13 @@ function Index() {
             <li>Conversor de datas: descubra sua data de nascimento no calendário hebraico, sua tribo e a parashá da semana em que você nasceu.</li>
             <li>Versículo do dia: um versículo para cada dia do ano bíblico (360 dias).</li>
             <li>Shabat, as 12 tribos de Israel e uma área para aprender os fundamentos do calendário.</li>
+          </ul>
+          <h2 style={h2}>Explore</h2>
+          <ul>
+            <li><Link to="/festas-biblicas" style={{ color: "#F3D9A0" }}>Festas bíblicas</Link></li>
+            <li><Link to="/parashat-hashavua" style={{ color: "#F3D9A0" }}>Parashat HaShavua: as 54 porções da Torá</Link></li>
+            <li><Link to="/rosh-chodesh" style={{ color: "#F3D9A0" }}>Rosh Chodesh: os 12 meses</Link></li>
+            <li><Link to="/conversor-calendario-hebraico" style={{ color: "#F3D9A0" }}>Conversor de datas e aniversário hebraico</Link></li>
           </ul>
           <h2 style={h2}>Como funciona o calendário bíblico</h2>
           <p>
