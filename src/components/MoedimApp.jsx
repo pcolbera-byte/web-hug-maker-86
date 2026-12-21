@@ -11,6 +11,7 @@ import VERSES_360 from "./verses360";
 import { getParashaComments } from "./parashaComentarios";
 import { MONTH_INFO } from "./mesesComentarios";
 import PARASHA_TIPOS from "./parashaTipos";
+import { LEARN_TOPICS, GLOSSARY } from "./aprender";
 import LOGO_URL from "../assets/logo-moedim360.png";
 import { useState, useEffect, useMemo, useCallback } from "react";
 
@@ -2190,7 +2191,20 @@ const T = {
   todayBadge:        { pt:"HOJE", en:"TODAY", es:"HOY", fr:"AUJOURD'HUI", de:"HEUTE", he:"הַיּוֹם", ru:"СЕГОДНЯ" },
 
   // ── Learn page ──────────────────────────────────────────────────────
-  learnTitle:        { pt:"Os Meses Hebraicos", en:"The Hebrew Months", es:"Los Meses Hebreos", fr:"Les Mois Hébraïques", de:"Die Hebräischen Monate", he:"הַחֳדָשִׁים הָעִבְרִיִּים", ru:"Еврейские месяцы" },
+  learnTitle:        { pt:"Aprender o Calendário Bíblico", en:"Learn the Biblical Calendar", es:"Aprender el Calendario Bíblico", fr:"Apprendre le calendrier biblique", de:"Den biblischen Kalender lernen", he:"לִלְמֹד אֶת הַלּוּחַ הַמִּקְרָאִי", ru:"Изучаем библейский календарь" },
+  learnBasicsTitle:  { pt:"Aprenda o básico", en:"Learn the basics", es:"Aprende lo básico", fr:"Les bases", de:"Die Grundlagen", he:"יְסוֹדוֹת", ru:"Основы" },
+  learnBasicsSub:    { pt:"Respostas simples para as perguntas mais comuns", en:"Simple answers to the most common questions", es:"Respuestas simples a las preguntas más comunes", fr:"Réponses simples aux questions courantes", de:"Einfache Antworten auf häufige Fragen", he:"תְּשׁוּבוֹת פְּשׁוּטוֹת לִשְׁאֵלוֹת נְפוֹצוֹת", ru:"Простые ответы на частые вопросы" },
+  learnMonthsTitle:  { pt:"Os 12 meses, um a um", en:"The 12 months, one by one", es:"Los 12 meses, uno a uno", fr:"Les 12 mois, un par un", de:"Die 12 Monate, einzeln", he:"י״ב הַחֳדָשִׁים, אֶחָד אֶחָד", ru:"12 месяцев по порядку" },
+  learnMonthsHint:   { pt:"Toque num mês para ver o significado, a letra, a tribo, a pedra e as festas", en:"Tap a month to see its meaning, letter, tribe, stone and feasts", es:"Toca un mes para ver su significado, letra, tribu, piedra y fiestas", fr:"Touchez un mois pour voir son sens, sa lettre, sa tribu, sa pierre et ses fêtes", de:"Tippe auf einen Monat für Bedeutung, Buchstabe, Stamm, Stein und Feste", he:"הַקֵּשׁ עַל חֹדֶשׁ לִרְאוֹת מַשְׁמָעוּת, אוֹת, שֵׁבֶט, אֶבֶן וּמוֹעֲדִים", ru:"Нажмите на месяц: значение, буква, колено, камень и праздники" },
+  learnGlossary:     { pt:"Glossário", en:"Glossary", es:"Glosario", fr:"Glossaire", de:"Glossar", he:"מִלּוֹן", ru:"Глоссарий" },
+  learnFeastsIn:     { pt:"Festas deste mês", en:"Feasts this month", es:"Fiestas de este mes", fr:"Fêtes de ce mois", de:"Feste dieses Monats", he:"מוֹעֲדִים בַּחֹדֶשׁ", ru:"Праздники месяца" },
+  learnKeepGoing:    { pt:"Continue aprendendo", en:"Keep learning", es:"Sigue aprendiendo", fr:"Continuez à apprendre", de:"Weiterlernen", he:"הַמְשֵׁךְ לִלְמֹד", ru:"Продолжайте изучать" },
+  guidesTitle:       { pt:"Guias para estudar", en:"Study guides", es:"Guías de estudio", fr:"Guides d'étude", de:"Studienführer", he:"מַדְרִיכֵי לִמּוּד", ru:"Руководства" },
+  guideFeasts:       { pt:"Guia das festas bíblicas", en:"Guide to the biblical feasts", es:"Guía de las fiestas bíblicas", fr:"Guide des fêtes bibliques", de:"Führer zu den biblischen Festen", he:"מַדְרִיךְ הַמּוֹעֲדִים", ru:"Путеводитель по праздникам" },
+  guideParashot:     { pt:"As 54 parashot da Torá", en:"The 54 Torah portions", es:"Las 54 parashot de la Torá", fr:"Les 54 parachiot de la Torah", de:"Die 54 Toraabschnitte", he:"נ״ד הַפָּרָשׁוֹת", ru:"54 недельные главы Торы" },
+  guideMonths:       { pt:"Os 12 meses (Rosh Chodesh)", en:"The 12 months (Rosh Chodesh)", es:"Los 12 meses (Rosh Jódesh)", fr:"Les 12 mois (Roch 'Hodech)", de:"Die 12 Monate (Rosch Chodesch)", he:"י״ב הַחֳדָשִׁים (רֹאשׁ חֹדֶשׁ)", ru:"12 месяцев (Рош Ходеш)" },
+  guideConverter:    { pt:"Conversor e aniversário hebraico", en:"Converter and Hebrew birthday", es:"Conversor y cumpleaños hebreo", fr:"Convertisseur et anniversaire hébraïque", de:"Umrechner und hebräischer Geburtstag", he:"מֵמִיר וְיוֹם הֻלֶּדֶת עִבְרִי", ru:"Конвертер и еврейский день рождения" },
+  guideMore:         { pt:"Saiba mais", en:"Learn more", es:"Saber más", fr:"En savoir plus", de:"Mehr erfahren", he:"עוֹד", ru:"Подробнее" },
   learnSub:          { pt:"Os 13 meses do calendário bíblico hebraico", en:"The 13 months of the Hebrew biblical calendar", es:"Los 13 meses del calendario bíblico hebreo", fr:"Les 13 mois du calendrier biblique hébraïque", de:"Die 13 Monate des hebräischen biblischen Kalenders", he:"13 הַחֳדָשִׁים שֶׁל הַלּוּחַ הַמִּקְרָאִי", ru:"13 месяцев еврейского библейского календаря" },
   lunisolarTitle:    { pt:"📖 O Calendário Lunissolar", en:"📖 The Lunisolar Calendar", es:"📖 El Calendario Lunisolar", fr:"📖 Le Calendrier Lunisolaire", de:"📖 Der Lunisolare Kalender", he:"📖 הַלּוּחַ הַשָּׁנִי-יָרֵחִי", ru:"📖 Лунно-солнечный календарь" },
   monthsOfYear:      { pt:"Os 13 Meses do Ano Hebraico", en:"The 13 Months of the Hebrew Year", es:"Los 13 Meses del Año Hebreo", fr:"Les 13 Mois de l'Année Hébraïque", de:"Die 13 Monate des Hebräischen Jahres", he:"13 חָדְשֵׁי הַשָּׁנָה הָעִבְרִית", ru:"13 месяцев еврейского года" },
@@ -3979,9 +3993,20 @@ function renderBold(text, color) {
   );
 }
 
-function LearnPage({ lang = "pt" }) {
+function LearnPage({ lang = "pt", go }) {
   const t = useT(lang);
   const [expanded, setExpanded] = useState(null);
+  const [topic, setTopic] = useState("dia");
+  const ML = (k) => MONTH_LABELS[k][lang] || MONTH_LABELS[k].pt;
+  const row = (label, children) => (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ color:S.gold, fontSize:10, fontWeight:700, letterSpacing:"0.06em", textTransform:"uppercase", marginBottom:3 }}>{label}</div>
+      <div style={{ color:S.text, fontSize:13.5, lineHeight:1.65 }}>{children}</div>
+    </div>
+  );
+  const ptNote = lang !== "pt" ? <div style={{ color:S.textMuted, fontSize:10, margin:"8px 2px 0" }}>{ML("ptOnly")}</div> : null;
+  const h2 = { color:S.goldLight, fontSize:18, fontWeight:700, textAlign:"center" };
+  const sub = { color:S.textMuted, fontSize:12, textAlign:"center", margin:"4px 0 14px" };
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", padding: "24px 16px 100px" }}>
@@ -3994,15 +4019,50 @@ function LearnPage({ lang = "pt" }) {
         </p>
       </Card>
 
+      {/* ── O BÁSICO ── */}
+      <div className="display-font" style={h2}>{t("learnBasicsTitle")}</div>
+      <div style={sub}>{t("learnBasicsSub")}</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 28 }}>
+        {LEARN_TOPICS.map(tp => {
+          const isOpen = topic === tp.id;
+          return (
+            <div key={tp.id} style={{ background: isOpen ? S.goldBg : S.bgCard, border: `1px solid ${isOpen ? S.gold : S.goldBorder}`, borderRadius: 14, overflow: "hidden" }}>
+              <button onClick={() => setTopic(isOpen ? null : tp.id)} aria-expanded={isOpen}
+                style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", background: "none", border: "none", cursor: "pointer", textAlign: "left", color: S.text }}>
+                <span style={{ fontSize: 24 }} aria-hidden="true">{tp.icon}</span>
+                <span style={{ flex: 1, fontWeight: 700, fontSize: 15 }}>{tp.title}</span>
+                <span style={{ color: S.textMuted, fontSize: 16 }}>{isOpen ? "▲" : "▼"}</span>
+              </button>
+              {isOpen && (
+                <div className="fade-up" style={{ padding: "4px 16px 16px", borderTop: `1px solid ${S.goldBorder}` }}>
+                  <div style={{ height: 10 }} />
+                  {tp.body.map((para, i) => (
+                    <p key={i} style={{ color: S.text, fontSize: 13.5, lineHeight: 1.7, marginBottom: 8 }}>{para}</p>
+                  ))}
+                  {tp.ref && <div style={{ color: S.textMuted, fontSize: 11 }}>📖 {tp.ref}</div>}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {ptNote}
+      </div>
+
+      {/* ── OS 12 MESES ── */}
+      <div className="display-font" style={h2}>{t("learnMonthsTitle")}</div>
+      <div style={sub}>{t("learnMonthsHint")}</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
         {HEBREW_MONTHS.map(m => {
           const feasts = BIBLICAL_FEASTS.filter(f => f.month === m.id);
           const isExp = expanded === m.id;
+          const mi = MONTH_INFO[m.id - 1];
+          const tr = TRIBE_BY_MONTH[m.id];
           return (
             <div key={m.id} onClick={() => setExpanded(isExp ? null : m.id)} style={{
               background: isExp ? S.goldBg : S.bgCard,
               border: `1px solid ${isExp ? S.gold : S.goldBorder}`,
               borderRadius: 14, padding: 16, cursor: "pointer", transition: "all 0.2s",
+              gridColumn: isExp ? "1 / -1" : undefined,
             }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <div>
@@ -4017,13 +4077,58 @@ function LearnPage({ lang = "pt" }) {
                 <span style={{ color: S.textMuted, fontSize: 16 }}>{isExp ? "▲" : "▼"}</span>
               </div>
 
-              {feasts.length > 0 && (
+              {feasts.length > 0 && !isExp && (
                 <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 4 }}>
                   {feasts.map(f => (
                     <span key={f.name} style={{ background: S.goldBg, color: S.gold, fontSize: 10, padding: "2px 8px", borderRadius: 20, border: `1px solid ${S.goldBorder}` }}>
                       {f.emoji} {f.name.split("(")[0].trim()}
                     </span>
                   ))}
+                </div>
+              )}
+
+              {isExp && (
+                <div className="fade-up" style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${S.goldBorder}`, cursor: "default" }} onClick={(e) => e.stopPropagation()}>
+                  {mi && m.id <= 12 ? (
+                    <>
+                      {row(ML("meaning"), mi.meaning)}
+                      {row(ML("season"), mi.season)}
+                      {row(ML("base"), <><strong>{mi.sense}.</strong> {mi.base}</>)}
+                      {row(ML("letter"), <><span className="hebrew" style={{ color:S.gold, fontSize:20 }}>{mi.letter}</span> {mi.letterName} — {mi.letterMeaning}</>)}
+                      {tr && (
+                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+                          <div>{row(ML("stone"), <>💎 {stoneName(tr, lang)} <span className="hebrew" style={{ color:S.gold }}>{tr.stoneHeb}</span></>)}</div>
+                          <div>{row(ML("tribe"), <>{tr.symbol} {tr.tribe} <span className="hebrew" style={{ color:S.gold }}>{tr.heb}</span></>)}</div>
+                        </div>
+                      )}
+                      <div style={{ background:S.bgCard, border:`1px solid ${S.goldBorder}`, borderLeft:`4px solid ${S.fill}`, borderRadius:10, padding:"10px 12px", marginBottom:10 }}>
+                        <div style={{ color:S.gold, fontSize:11, fontWeight:700, marginBottom:4 }}>✡ {ML("yeshua")}</div>
+                        <div style={{ color:S.text, fontSize:13.5, lineHeight:1.7 }}>{mi.yeshua}</div>
+                        <div style={{ color:S.textMuted, fontSize:11, marginTop:6 }}>📖 {mi.ref}</div>
+                      </div>
+                    </>
+                  ) : (
+                    <p style={{ color:S.text, fontSize:13.5, lineHeight:1.7, marginBottom:10 }}>
+                      Adar II é o mês extra que o calendário hebraico acrescenta em 7 de cada 19 anos, depois de Adar. Nesses anos Purim é celebrado em Adar II.
+                    </p>
+                  )}
+                  {feasts.length > 0 && (
+                    <div>
+                      <div style={{ color:S.gold, fontSize:10, fontWeight:700, letterSpacing:"0.06em", textTransform:"uppercase", marginBottom:6 }}>{t("learnFeastsIn")}</div>
+                      {feasts.map(f => (
+                        <div key={f.name} style={{ background:S.bgCard, border:`1px solid ${S.goldBorder}`, borderRadius:10, padding:"10px 12px", marginBottom:8 }}>
+                          <div style={{ display:"flex", alignItems:"baseline", gap:8, flexWrap:"wrap" }}>
+                            <span style={{ fontWeight:700, fontSize:14, color:S.text }}>{f.emoji} {f.name}</span>
+                            <span className="hebrew" style={{ color:S.gold, fontSize:16 }}>{f.heb}</span>
+                            <span style={{ color:S.textMuted, fontSize:11 }}>{f.date}</span>
+                          </div>
+                          <div style={{ color:S.textSub, fontSize:13, lineHeight:1.6, marginTop:4 }}>{f.desc[lang] || f.desc.pt}</div>
+                          <div style={{ color:S.textMuted, fontSize:11, marginTop:4 }}>📖 {f.scripture}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {m.id <= 12 && lang !== "pt" && <div style={{ color:S.textMuted, fontSize:10 }}>{ML("ptOnly")}</div>}
                 </div>
               )}
             </div>
@@ -4036,6 +4141,29 @@ function LearnPage({ lang = "pt" }) {
         <p style={{ color: S.textMuted, fontSize: 13, lineHeight: 1.7 }}>
           {renderBold(T.messianicConnText[lang] || T.messianicConnText.pt, "#4ade80")}
         </p>
+      </Card>
+
+      {/* ── GLOSSÁRIO ── */}
+      <div className="display-font" style={{ ...h2, marginTop: 28 }}>{t("learnGlossary")}</div>
+      <div style={{ height: 10 }} />
+      <Card style={{ background: inkMid(0.4) }}>
+        {GLOSSARY.map(([term, def], i) => (
+          <div key={term} style={{ padding: "8px 0", borderTop: i ? `1px solid ${S.goldBorder}` : "none" }}>
+            <div style={{ color: S.goldLight, fontWeight: 700, fontSize: 14 }}>{term}</div>
+            <div style={{ color: S.text, fontSize: 13, lineHeight: 1.6 }}>{def}</div>
+          </div>
+        ))}
+        {ptNote}
+      </Card>
+
+      {/* ── CONTINUE APRENDENDO ── */}
+      <div className="display-font" style={{ ...h2, marginTop: 28 }}>{t("learnKeepGoing")}</div>
+      <div style={{ height: 10 }} />
+      <Card style={{ background: inkMid(0.4), display: "flex", flexDirection: "column", gap: 2 }}>
+        <GuideLink path="/festas-biblicas">{t("guideFeasts")}</GuideLink>
+        <GuideLink path="/parashat-hashavua">{t("guideParashot")}</GuideLink>
+        <GuideLink path="/rosh-chodesh">{t("guideMonths")}</GuideLink>
+        <GuideLink path="/conversor-calendario-hebraico">{t("guideConverter")}</GuideLink>
       </Card>
     </div>
   );
@@ -6147,6 +6275,23 @@ function CardLabel({ children, color }) {
     color: color || S.text }}>{children}</span>;
 }
 
+// Links para as páginas-guia do site. No site abrem na mesma aba; no app abrem no navegador.
+const SITE_URL = "https://www.moedim360.com";
+function guideProps(path) {
+  let onSite = false;
+  try { onSite = /(^|\.)moedim360\.com$/.test(window.location.hostname); } catch (_) {}
+  return onSite ? { href: path } : { href: SITE_URL + path, target: "_blank", rel: "noopener" };
+}
+function GuideLink({ path, children, style = {} }) {
+  return (
+    <a {...guideProps(path)} style={{
+      marginTop: 4, alignSelf: "flex-start", minHeight: 44, padding: "0 2px", display: "inline-flex", alignItems: "center", gap: 6,
+      fontSize: 14, fontWeight: 600, color: S.isDark ? S.goldLight : "#082848", fontFamily: "'Inter', sans-serif",
+      textDecoration: "underline", textDecorationColor: S.fill, textUnderlineOffset: 4, ...style,
+    }}>{children} <span aria-hidden="true">↗</span></a>
+  );
+}
+
 function CardLink({ onClick, children }) {
   return (
     <button onClick={onClick} style={{
@@ -6279,6 +6424,7 @@ function HomePage({ lang = "pt", go }) {
               background: S.isDark ? S.fill : "#0F3F86", color: S.isDark ? S.onFill : "#F7F3EA",
               fontSize: 15, fontWeight: 700, fontFamily: "'Inter', sans-serif",
             }}>{t("nav_feasts")}</button>
+            <GuideLink path="/festas-biblicas">{t("guideFeasts")}</GuideLink>
           </section>
         )}
 
@@ -6300,6 +6446,7 @@ function HomePage({ lang = "pt", go }) {
             </div>
           )}
           <CardLink onClick={() => go("parasha")}>{t("nav_parasha")}</CardLink>
+          <GuideLink path="/parashat-hashavua">{t("guideParashot")}</GuideLink>
         </section>
 
         {/* ── SHABAT ── */}
@@ -6335,6 +6482,7 @@ function HomePage({ lang = "pt", go }) {
             </div>
           </div>
           <CardLink onClick={() => go("roshchodesh")}>{t("nav_moon")}</CardLink>
+          <GuideLink path="/rosh-chodesh">{t("guideMonths")}</GuideLink>
         </section>
 
         {/* ── DESTAQUE DO MÊS ── */}
@@ -6363,6 +6511,19 @@ function HomePage({ lang = "pt", go }) {
             <CardLink onClick={() => go("tribes")}>{t("nav_tribes")}</CardLink>
           </section>
         )}
+
+        {/* ── GUIAS ── */}
+        <section className="fade-up" style={cardStyle}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <IconTile accent="calendar" icon="book" />
+            <CardLabel>{t("guidesTitle")}</CardLabel>
+          </div>
+          <GuideLink path="/festas-biblicas">{t("guideFeasts")}</GuideLink>
+          <GuideLink path="/parashat-hashavua">{t("guideParashot")}</GuideLink>
+          <GuideLink path="/rosh-chodesh">{t("guideMonths")}</GuideLink>
+          <GuideLink path="/conversor-calendario-hebraico">{t("guideConverter")}</GuideLink>
+          <CardLink onClick={() => go("learn")}>{t("nav_learn")}</CardLink>
+        </section>
       </div>
     </div>
   );
@@ -6515,7 +6676,7 @@ export default function App() {
     feasts:      <FeastsPage      lang={lang} />,
     roshchodesh: <RoshChodeshPage lang={lang} />,
     verse:       <VersePage       lang={lang} />,
-    learn:       <LearnPage       lang={lang} />,
+    learn:       <LearnPage       lang={lang} go={goTab} />,
     settings:    <SettingsPage    lang={lang} setLang={setLang}
                    theme={theme} setTheme={setTheme}
                    notifPrefs={notifPrefs} setNotifPrefs={setNotifPrefs} />,
