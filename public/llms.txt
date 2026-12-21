@@ -6,12 +6,12 @@ Moedim360 é um aplicativo web (PWA) em português, inglês, espanhol, francês,
 
 ## Pages
 
-- [Início / Calendário](/): Calendário hebraico do mês atual, data hebraica de hoje e versículo do dia.
-- [Parashá da semana](/?tab=parasha): Porção semanal da Torá, aliyot e leitura diária.
-- [Shabat](/?tab=shabat): Horários de entrada e saída do Shabat.
-- [Festas bíblicas](/?tab=feasts): Pessach, Shavuot, Yom Teruah, Yom Kipur, Sucot, Chanucá, Purim, 9 de Av e 15 de Av.
-- [Conversor de datas](/?tab=converter): Conversão entre datas gregorianas e hebraicas.
+- [Início / Calendário](https://www.moedim360.com/): Calendário hebraico do mês atual, data hebraica de hoje e versículo do dia.
+- [Parashá da semana](https://www.moedim360.com/?tab=parasha): Porção semanal da Torá, aliyot e leitura diária.
+- [Shabat](https://www.moedim360.com/?tab=shabat): Horários de entrada e saída do Shabat.
+- [Festas bíblicas](https://www.moedim360.com/?tab=feasts): Pessach, Shavuot, Yom Teruah, Yom Kipur, Sucot, Chanucá, Purim, 9 de Av e 15 de Av.
+- [Conversor de datas](https://www.moedim360.com/?tab=converter): Conversão entre datas gregorianas e hebraicas.
 
 ## Optional
 
-- [Configurações](/?tab=settings): Idioma, tema e preferências de localização.
+- [Configurações](https://www.moedim360.com/?tab=settings): Idioma, tema e preferências de localização.

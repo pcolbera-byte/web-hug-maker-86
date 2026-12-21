@@ -79,13 +79,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Moedim360 Calendário Bíblico Hebraico" },
+      { title: "Moedim360 – Calendário Bíblico Hebraico, Festas e Parashot" },
       {
         name: "description",
         content:
           "Moedim: calendário bíblico hebraico com festas, parashot, Shabat, Rosh Chodesh, conversor de datas e versículo do dia.",
       },
-      { property: "og:title", content: "Moedim360 Calendário Bíblico Hebraico" },
+      { property: "og:title", content: "Moedim360 – Calendário Bíblico Hebraico, Festas e Parashot" },
       {
         property: "og:description",
         content:
@@ -94,7 +94,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:site_name", content: "Moedim360" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
