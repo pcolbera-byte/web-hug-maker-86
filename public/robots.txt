@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://moedim.website/sitemap.xml
+Sitemap: https://www.moedim360.com/sitemap.xml
