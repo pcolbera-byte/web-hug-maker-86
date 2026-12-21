@@ -6450,7 +6450,13 @@ function TribesPage({ lang = "pt" }) {
 // ─── APP ──────────────────────────────────────────────────────────────────────
 
 export default function App() {
-  const [activeTab,   setActiveTab]   = useState("home");
+  const [activeTab,   setActiveTab]   = useState(() => {
+    // Link direto: ?tab=converter, ?tab=feasts, ?tab=parasha ...
+    try {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      return ["home","calendar","converter","parasha","feasts","explore","tribes","learn","shabat","roshchodesh","verse","settings"].includes(t) ? t : "home";
+    } catch (_) { return "home"; }
+  });
   const [theme,       setThemeState]  = useState(() => {
     try { return localStorage.getItem("moedim_theme") === "light" ? LIGHT_THEME : DARK_THEME; } catch(_) { return DARK_THEME; }
   });

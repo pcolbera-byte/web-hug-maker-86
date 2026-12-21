@@ -12,6 +12,13 @@ Moedim360 é um aplicativo web (PWA) em português, inglês, espanhol, francês,
 - [Festas bíblicas](https://www.moedim360.com/?tab=feasts): Pessach, Shavuot, Yom Teruah, Yom Kipur, Sucot, Chanucá, Purim, 9 de Av e 15 de Av.
 - [Conversor de datas](https://www.moedim360.com/?tab=converter): Conversão entre datas gregorianas e hebraicas.
 
+## Guias
+
+- [Festas bíblicas](https://www.moedim360.com/festas-biblicas): Cada festa com data hebraica, duração, significado e leituras.
+- [Parashat HaShavua](https://www.moedim360.com/parashat-hashavua): As 54 porções da Torá com trechos, haftará e resumos.
+- [Rosh Chodesh](https://www.moedim360.com/rosh-chodesh): Os 12 meses do calendário bíblico, letras e significados.
+- [Conversor de datas](https://www.moedim360.com/conversor-calendario-hebraico): Como converter datas e descobrir o aniversário hebraico.
+
 ## Optional
 
 - [Configurações](https://www.moedim360.com/?tab=settings): Idioma, tema e preferências de localização.
