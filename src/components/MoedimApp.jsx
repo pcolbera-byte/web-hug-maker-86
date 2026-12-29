@@ -13,7 +13,7 @@ import { MONTH_INFO } from "./mesesComentarios";
 import PARASHA_TIPOS from "./parashaTipos";
 import { LEARN_TOPICS, GLOSSARY } from "./aprender";
 import LOGO_URL from "../assets/logo-moedim360.png";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useId } from "react";
 
 // ─── CAMADA DE NOTIFICAÇÕES (Web + Capacitor nativo) ──────────────────────────
 // A Web Notification API (Notification.requestPermission / new Notification)
@@ -155,8 +155,94 @@ function tPlain(key, lang) {
   return entry[lang] || entry.pt || key;
 }
 
+// ─── PUSH NO SITE (navegador/PWA) ─────────────────────────────────────────────
+// No navegador as notificações chegam por Web Push: o servidor (/api) guarda a
+// inscrição, as preferências e a localização aproximada, e envia nos horários certos.
+const PUSH_API = "/api/push-subscribe";
+const PUSH_KEYS = ["shabat", "havdala", "feasts", "parasha", "rosh", "verse"];
+function webPushSupported() {
+  return typeof window !== "undefined" && !isNativeApp() && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+function b64ToU8(b64) {
+  const s = (b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+function getSavedLocation() {
+  try {
+    const j = JSON.parse(localStorage.getItem("moedim_loc") || "null");
+    if (j && Number.isFinite(j.lat) && Number.isFinite(j.lon)) return j;
+  } catch (_) {}
+  return null;
+}
+function saveLocation(lat, lon) {
+  try { localStorage.setItem("moedim_loc", JSON.stringify({ lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 })); } catch (_) {}
+}
+function loadStoredPrefs() {
+  try { return JSON.parse(localStorage.getItem("moedin_notif") || "null") || {}; } catch (_) { return {}; }
+}
+const DEFAULT_NOTIF_PREFS = { shabat: true, havdala: true, feasts: true, parasha: true, rosh: true, verse: true };
+// Lê as preferências salvas já na partida do app (e liga, uma única vez, versículo e Havdalá).
+function loadInitialNotifPrefs() {
+  try {
+    const raw = localStorage.getItem("moedin_notif");
+    if (!raw) return { ...DEFAULT_NOTIF_PREFS };
+    const p = { ...DEFAULT_NOTIF_PREFS, ...JSON.parse(raw) };
+    if (!localStorage.getItem("moedin_notif_v2")) {
+      p.verse = true; p.havdala = true;
+      localStorage.setItem("moedin_notif_v2", "1");
+      localStorage.setItem("moedin_notif", JSON.stringify(p));
+    }
+    return p;
+  } catch (_) { return { ...DEFAULT_NOTIF_PREFS }; }
+}
+// Service worker próprio das notificações (separado do PWA, escopo à parte).
+async function pushRegistration() {
+  const scope = "/push-scope/";
+  const reg = (await navigator.serviceWorker.getRegistration(scope)) || (await navigator.serviceWorker.register("/push-sw.js", { scope }));
+  if (reg.active) return reg;
+  const sw = reg.installing || reg.waiting;
+  await new Promise((resolve) => {
+    if (!sw) return resolve();
+    if (sw.state === "activated") return resolve();
+    sw.addEventListener("statechange", () => { if (sw.state === "activated") resolve(); });
+    setTimeout(resolve, 8000);
+  });
+  return reg;
+}
+async function webPushSync(prefs, lang = "pt") {
+  if (!webPushSupported() || Notification.permission !== "granted") return;
+  const json = { "Content-Type": "application/json" };
+  try {
+    const reg = await pushRegistration();
+    let sub = await reg.pushManager.getSubscription();
+    const any = PUSH_KEYS.some(k => prefs && prefs[k]);
+    if (!any) {
+      if (sub) {
+        await fetch(PUSH_API, { method: "DELETE", headers: json, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+        await sub.unsubscribe().catch(() => {});
+      }
+      return;
+    }
+    if (!sub) {
+      const j = await fetch(PUSH_API).then(r => r.json()).catch(() => ({}));
+      if (!j.publicKey) return;
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(j.publicKey) });
+    }
+    const loc = getSavedLocation() || { lat: -23.55, lon: -46.63 }; // São Paulo, enquanto não houver localização
+    await fetch(PUSH_API, {
+      method: "POST", headers: json,
+      body: JSON.stringify({
+        subscription: sub.toJSON(),
+        prefs: Object.fromEntries(PUSH_KEYS.map(k => [k, !!(prefs && prefs[k])])),
+        lat: loc.lat, lon: loc.lon, lang,
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    });
+  } catch (_) { /* tenta de novo na próxima mudança */ }
+}
+
 async function scheduleRecurringNotifications(notifPrefs, lang = "pt") {
-  if (!isNativeApp()) return;
+  if (!isNativeApp()) { await webPushSync(notifPrefs, lang); return; }
   const plugin = getLocalNotificationsPlugin();
   if (!plugin) return;
 
@@ -190,7 +276,7 @@ async function scheduleRecurringNotifications(notifPrefs, lang = "pt") {
       if (at > now) {
         toSchedule.push({
           id: id++,
-          title: `🕯️ ${tPlain("notif_shabat_label", lang)}`,
+          title: `🪔 ${tPlain("notif_shabat_label", lang)}`,
           body: tPlain("notif_shabat_detail", lang),
           smallIcon: "ic_stat_icon", iconColor: "#D4AF37",
           schedule: { at },
@@ -345,7 +431,7 @@ const BIBLICAL_FEASTS = [
     desc: { pt:"Celebra a salvação dos judeus na Pérsia através da rainha Ester.", en:"Celebrates the salvation of the Jews in Persia through Queen Esther.", es:"Celebra la salvación de los judíos en Persia a través de la reina Ester.", fr:"Célèbre le salut des Juifs en Perse par la reine Esther.", de:"Feiert die Rettung der Juden in Persien durch Königin Ester.", he:"חוֹגֵג אֶת יְשׁוּעַת הַיְּהוּדִים בְּפָרַס עַל יְדֵי אֶסְתֵּר הַמַּלְכָּה.", ru:"Празднует спасение евреев в Персии через царицу Есфирь." },
     sig: { pt:"Demonstra a providência divina e proteção do povo de Deus.", en:"Demonstrates divine providence and protection of God's people.", es:"Demuestra la providencia divina y protección del pueblo de Dios.", fr:"Démontre la providence divine et la protection du peuple de Dieu.", de:"Zeigt die göttliche Vorsehung und den Schutz von Gottes Volk.", he:"מַדְגִּים אֶת הַהַשְׁגָּחָה הָאֱלֹהִית וְהָגָנָה עַל עַם ה'.", ru:"Демонстрирует божественное провидение и защиту народа Божьего." },
     scripture: "Ester 9:20-28" },
-  { name: "Tisha B'Av", heb: "תִּשְׁעָה בְּאָב", date: "9 Av", month: 5, day: 9, dur: 1, cat: "other", emoji: "🕯️",
+  { name: "Tisha B'Av", heb: "תִּשְׁעָה בְּאָב", date: "9 Av", month: 5, day: 9, dur: 1, cat: "other", emoji: "🪔",
     desc: { pt:"O dia mais triste do calendário judaico. Jejum que relembra a destruição do Primeiro e do Segundo Templo de Jerusalém, além de outras tragédias históricas do povo judeu.", en:"The saddest day of the Jewish calendar. A fast recalling the destruction of the First and Second Temple of Jerusalem, and other historical tragedies of the Jewish people.", es:"El día más triste del calendario judío. Ayuno que recuerda la destrucción del Primer y Segundo Templo de Jerusalén, además de otras tragedias históricas del pueblo judío.", fr:"Le jour le plus triste du calendrier juif. Un jeûne rappelant la destruction du Premier et du Second Temple de Jérusalem, et d'autres tragédies historiques du peuple juif.", de:"Der traurigste Tag des jüdischen Kalenders. Ein Fasten zur Erinnerung an die Zerstörung des Ersten und Zweiten Tempels in Jerusalem sowie andere historische Tragödien des jüdischen Volkes.", he:"הַיּוֹם הָעָצוּב בְּיוֹתֵר בַּלּוּחַ הַיְּהוּדִי. צוֹם לְזֵכֶר חֻרְבַּן בֵּית הַמִּקְדָּשׁ הָרִאשׁוֹן וְהַשֵּׁנִי.", ru:"Самый печальный день еврейского календаря. Пост в память о разрушении Первого и Второго Храма в Иерусалиме и других исторических трагедиях еврейского народа." },
     sig: { pt:"Assim como o Templo foi destruído, Yeshua chorou sobre Jerusalém (Lucas 19:41-44) e é Ele quem reconstrói o verdadeiro templo — Seu próprio corpo (João 2:19-21) e a Igreja como templo do Espírito.", en:"Just as the Temple was destroyed, Yeshua wept over Jerusalem (Luke 19:41-44) and it is He who rebuilds the true temple — His own body (John 2:19-21) and the Church as temple of the Spirit.", es:"Así como el Templo fue destruido, Yeshúa lloró sobre Jerusalén (Lucas 19:41-44) y es Él quien reconstruye el verdadero templo — Su propio cuerpo (Juan 2:19-21) y la Iglesia como templo del Espíritu.", fr:"Tout comme le Temple a été détruit, Yeshua a pleuré sur Jérusalem (Luc 19:41-44) et c'est Lui qui reconstruit le vrai temple — Son propre corps (Jean 2:19-21) et l'Église comme temple de l'Esprit.", de:"So wie der Tempel zerstört wurde, weinte Jeschua über Jerusalem (Lukas 19:41-44), und Er ist es, der den wahren Tempel wiederaufbaut — Seinen eigenen Körper (Johannes 2:19-21) und die Gemeinde als Tempel des Geistes.", he:"כְּשֵׁם שֶׁבֵּית הַמִּקְדָּשׁ נֶחֱרַב, יֵשׁוּעַ בָּכָה עַל יְרוּשָׁלַיִם (לוּקָס יט:מא-מד) וְהוּא זֶה שֶׁבּוֹנֶה מֵחָדָשׁ אֶת הַמִּקְדָּשׁ הָאֲמִתִּי.", ru:"Как и Храм был разрушен, Йешуа плакал об Иерусалиме (Луки 19:41-44), и именно Он восстанавливает истинный храм — Своё собственное тело (Иоанна 2:19-21) и Церковь как храм Духа." },
     scripture: "Lamentações 1:1-3; Lucas 19:41-44; João 2:19-21" },
@@ -1713,6 +1799,34 @@ const WEEKDAYS = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
 // ─── SVG ICON LIBRARY ──────────────────────────────────────────────────────────
 // Consistent vector icons — no emojis in critical UI
 
+// Lamparina de barro do tempo de Yeshua (estilo herodiano): corpo fechado, bico para a chama e alça.
+function ClayLamp({ size = 52, glow = true }) {
+  const gid = "lamp" + useId().replace(/[^a-zA-Z0-9]/g, "");
+  return (
+    <svg viewBox="0 0 64 64" width={size} height={size} role="img" aria-label="Lamparina de barro" style={{ flexShrink: 0, display: "block" }}>
+      <defs>
+        <linearGradient id={gid + "c"} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#C97A4A" /><stop offset="0.55" stopColor="#A85E35" /><stop offset="1" stopColor="#7A4122" />
+        </linearGradient>
+        <radialGradient id={gid + "g"} cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor="#F3D9A0" stopOpacity="0.85" /><stop offset="1" stopColor="#D49414" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      {glow && <circle cx="56" cy="26" r="13" fill={`url(#${gid}g)`} />}
+      <ellipse cx="32" cy="55" rx="23" ry="3" fill="#000" opacity="0.22" />
+      <path d="M9 38c-8-1-8 9 0 8" fill="none" stroke="#8E4C29" strokeWidth="3.2" strokeLinecap="round" />
+      <path d="M8 38c0-8 8-11 18-11h14c6 0 10 3 14 7h4c1.6 0 2.1 1.6 1 2.6L54 40c-4 7-13 11-26 11C16 51 8 47 8 38z" fill={`url(#${gid}c)`} stroke="#6E3A1E" strokeWidth="1" />
+      <ellipse cx="26" cy="30" rx="11" ry="3.6" fill="#5E2F17" />
+      <ellipse cx="26" cy="29.5" rx="8" ry="2.1" fill="#8E4C29" />
+      <path d="M12 42c8 5 26 6 40 0" fill="none" stroke="#6E3A1E" strokeWidth="1" opacity="0.55" />
+      <path d="M13 35c2-3 6-5 11-5.5" fill="none" stroke="#E9A06C" strokeWidth="1.4" strokeLinecap="round" opacity="0.7" />
+      <ellipse cx="58" cy="34.6" rx="2.2" ry="1.5" fill="#4A230F" />
+      <path d="M58 33.5c-4-5-1-9.5 0-15 3 5.500 4 10 0 15z" fill="#D49414" />
+      <path d="M58 32.500c-1.800-2.800-.3-5.200 0-8 1.600 2.800 2 5.300 0 8z" fill="#FFF3C4" />
+    </svg>
+  );
+}
+
 function Icon({ name, size = 20, color, strokeWidth = 1.6 }) {
   const c = color || S.gold;
   const s = { width: size, height: size, flexShrink: 0 };
@@ -1722,7 +1836,7 @@ function Icon({ name, size = 20, color, strokeWidth = 1.6 }) {
     calendar: <><rect x="3" y="4" width="18" height="18" rx="3" ry="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>,
     convert:  <><path d="M7 16V4m0 0L4 7m3-3l3 3"/><path d="M17 8v12m0 0l3-3m-3 3l-3-3"/></>,
     scroll:   <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>,
-    candle:   <><path d="M12 2c0 0-2 3-2 6s2 4 2 4 2-1 2-4-2-6-2-6z"/><rect x="9" y="12" width="6" height="10" rx="1"/></>,
+    candle:   <><path d="M3 14.500c0-3 3-4.500 7-4.500h4c2 0 3.500 1 5 2.500h2c.8 0 1 .9.4 1.400L19 15.500c-1.500 2.600-5 4-9 4s-7-1.600-7-5z"/><path d="M3.500 13.500c-1.800 0-1.800 3.500 0 3.500"/><ellipse cx="10" cy="10.500" rx="4" ry="1.200"/><path d="M20.500 9.500c-1.500-1.500-1-3 0-4.500 1 1.500 1.500 3 0 4.500z"/></>,
     star:     <><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></>,
     moon:     <><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></>,
     book:     <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></>,
@@ -2000,7 +2114,7 @@ const T = {
   shabatHappening:{ pt:"O Shabat está acontecendo agora. Descanse em Deus.", en:"Shabbat is happening now. Rest in God.", es:"El Shabat está ocurriendo ahora. Descansa en Dios.", fr:"Le Chabbat se déroule maintenant. Reposez-vous en Dieu.", de:"Schabbat findet jetzt statt. Ruhe in Gott.", he:"הַשַּׁבָּת מִתְרַחֵשׁ עַכְשָׁו. נוּחַ בֵּאלֹהִים.", ru:"Шаббат сейчас. Отдыхайте в Боге." },
   nextShabat:     { pt:"Próximo Shabat em", en:"Next Shabbat in", es:"Próximo Shabat en", fr:"Prochain Chabbat dans", de:"Nächster Schabbat in", he:"שַׁבָּת הַבָּא בְּעוֹד", ru:"Следующий Шаббат через" },
   shabatTonight:  { pt:"O Shabat começa hoje ao entardecer", en:"Shabbat begins tonight at sunset", es:"El Shabat comienza esta noche al atardecer", fr:"Le Chabbat commence ce soir au coucher du soleil", de:"Schabbat beginnt heute Abend bei Sonnenuntergang", he:"הַשַּׁבָּת מַתְחִיל הַלַּיְלָה", ru:"Шаббат начинается сегодня вечером" },
-  candleLighting: { pt:"Acendimento das velas", en:"Candle lighting", es:"Encendido de velas", fr:"Allumage des bougies", de:"Kerzenanzünden", he:"הַדְלָקַת נֵרוֹת", ru:"Зажигание свечей" },
+  candleLighting: { pt:"Acendimento das chamas", en:"Candle lighting", es:"Encendido de velas", fr:"Allumage des bougies", de:"Kerzenanzünden", he:"הַדְלָקַת נֵרוֹת", ru:"Зажигание свечей" },
   sunset:         { pt:"Pôr do sol",  en:"Sunset",    es:"Puesta de sol", fr:"Coucher du soleil", de:"Sonnenuntergang", he:"שְׁקִיעַת חַמָּה", ru:"Закат" },
   sunrise:        { pt:"Nascer do sol", en:"Sunrise", es:"Amanecer",     fr:"Lever du soleil",   de:"Sonnenaufgang",   he:"זְרִיחַת חַמָּה",  ru:"Восход" },
   havdalah:       { pt:"Havdalah",    en:"Havdalah",   es:"Havdalá",      fr:"Havdalah",          de:"Hawdalah",        he:"הַבְדָּלָה",       ru:"Гавдала" },
@@ -2103,7 +2217,7 @@ const T = {
   hebrewLabel:       { pt:"HEBRAICO", en:"HEBREW", es:"HEBREO", fr:"HÉBREU", de:"HEBRÄISCH", he:"עִבְרִי", ru:"ЕВРЕЙСКИЙ" },
   annoMundi:         { pt:"Anno Mundi", en:"Anno Mundi", es:"Anno Mundi", fr:"Anno Mundi", de:"Anno Mundi", he:"לִבְּרִיאַת הָעוֹלָם", ru:"Anno Mundi" },
   weekdayHebrewLabel:{ pt:"DIA DA SEMANA HEBRAICO", en:"HEBREW WEEKDAY", es:"DÍA DE LA SEMANA HEBREO", fr:"JOUR DE LA SEMAINE HÉBREU", de:"HEBRÄISCHER WOCHENTAG", he:"יוֹם בַּשָּׁבוּעַ הָעִבְרִי", ru:"Еврейский день недели" },
-  itsShabat:         { pt:"🕯️ Shabat!", en:"🕯️ Shabbat!", es:"🕯️ ¡Shabat!", fr:"🕯️ Chabbat!", de:"🕯️ Schabbat!", he:"🕯️ שַׁבָּת!", ru:"🕯️ Шаббат!" },
+  itsShabat:         { pt:"🪔 Shabat!", en:"🪔 Shabbat!", es:"🪔 ¡Shabat!", fr:"🪔 Chabbat!", de:"🪔 Schabbat!", he:"🪔 שַׁבָּת!", ru:"🪔 Шаббат!" },
   dateIsFeast:       { pt:"Esta data é {feast}!", en:"This date is {feast}!", es:"¡Esta fecha es {feast}!", fr:"Cette date est {feast}!", de:"Dieses Datum ist {feast}!", he:"תַּאֲרִיךְ זֶה הוּא {feast}!", ru:"Эта дата — {feast}!" },
   monthTribeTitle:   { pt:"✡ Tribo do Mês de {month}", en:"✡ Tribe of the Month of {month}", es:"✡ Tribu del Mes de {month}", fr:"✡ Tribu du Mois de {month}", de:"✡ Stamm des Monats {month}", he:"✡ שֵׁבֶט הַחֹדֶשׁ {month}", ru:"✡ Колено месяца {month}" },
   allTribesTitle:    { pt:"As 12 Tribos de Israel e os Meses Hebraicos", en:"The 12 Tribes of Israel and the Hebrew Months", es:"Las 12 Tribus de Israel y los Meses Hebreos", fr:"Les 12 Tribus d'Israël et les Mois Hébraïques", de:"Die 12 Stämme Israels und die hebräischen Monate", he:"12 שִׁבְטֵי יִשְׂרָאֵל וְהַחֳדָשִׁים הָעִבְרִיִּים", ru:"12 колен Израиля и еврейские месяцы" },
@@ -2256,24 +2370,32 @@ const T = {
   aboutApp:          { pt:"✡ Sobre o Calendário Moedim 360", en:"✡ About the Moedim 360 Calendar", es:"✡ Sobre el Calendario Moedim 360", fr:"✡ À Propos du Calendrier Moedim 360", de:"✡ Über den Moedim 360-Kalender", he:"✡ אוֹדוֹת לוּחַ מוֹעֲדִים 360", ru:"✡ О календаре Моэдим360" },
 
   // ── Textos de notificações (NOTIF_DEFS) ────────────────────────────
+  notif_verse_label: { pt:"Versículo do dia", en:"Daily verse", es:"Versículo del día", fr:"Verset du jour", de:"Vers des Tages", he:"פָּסוּק הַיּוֹם", ru:"Стих дня" },
+  notif_verse_when: { pt:"Todos os dias, às 7h", en:"Every day at 7 AM", es:"Todos los días, a las 7:00", fr:"Tous les jours à 7h", de:"Täglich um 7 Uhr", he:"בְּכָל יוֹם בְּשָׁעָה 7:00", ru:"Каждый день в 7:00" },
+  notif_verse_detail: { pt:"Um versículo para cada dia do calendário bíblico, para começar o dia na Palavra.", en:"A verse for each day of the biblical calendar, to start your day in the Word.", es:"Un versículo para cada día del calendario bíblico, para comenzar el día en la Palabra.", fr:"Un verset pour chaque jour du calendrier biblique, pour commencer la journée dans la Parole.", de:"Ein Vers für jeden Tag des biblischen Kalenders, um den Tag im Wort zu beginnen.", he:"פָּסוּק לְכָל יוֹם בַּלּוּחַ הַמִּקְרָאִי, כְּדֵי לְהַתְחִיל אֶת הַיּוֹם בַּדָּבָר.", ru:"Стих на каждый день библейского календаря, чтобы начать день со Слова." },
+  notif_verse_verse: { pt:"Salmo 119:105 — Lâmpada para os meus pés é a tua palavra.", en:"Psalm 119:105 — Your word is a lamp to my feet.", es:"Salmo 119:105 — Lámpara es a mis pies tu palabra.", fr:"Psaume 119:105 — Ta parole est une lampe à mes pieds.", de:"Psalm 119,105 — Dein Wort ist meines Fußes Leuchte.", he:"תְּהִלִּים קי״ט:ק״ה — נֵר לְרַגְלִי דְבָרֶךָ.", ru:"Псалом 118:105 — Слово Твоё — светильник ногам моим." },
   notif_shabat_label:   { pt:"Shabat", en:"Shabbat", es:"Shabat", fr:"Chabbat", de:"Schabbat", he:"שַׁבָּת", ru:"Шаббат" },
-  notif_shabat_when:    { pt:"Toda sexta-feira, 1h antes do pôr do sol", en:"Every Friday, 1h before sunset", es:"Cada viernes, 1h antes del atardecer", fr:"Chaque vendredi, 1h avant le coucher du soleil", de:"Jeden Freitag, 1 Std. vor Sonnenuntergang", he:"כָּל יוֹם שִׁישִׁי, שָׁעָה לִפְנֵי הַשְּׁקִיעָה", ru:"Каждую пятницу, за 1 час до заката" },
-  notif_shabat_detail:  { pt:"Receba um alerta para preparar o coração, a mesa e acender as velas no tempo certo.", en:"Get an alert to prepare your heart, the table, and light candles at the right time.", es:"Recibe una alerta para preparar el corazón, la mesa y encender las velas a tiempo.", fr:"Recevez une alerte pour préparer votre cœur, la table et allumer les bougies au bon moment.", de:"Erhalte eine Erinnerung, um Herz, Tisch und Kerzen rechtzeitig vorzubereiten.", he:"קַבֵּל הַתְרָאָה לְהָכִין אֶת הַלֵּב, הַשֻּׁלְחָן וּלְהַדְלִיק נֵרוֹת בַּזְּמַן הַנָּכוֹן.", ru:"Получите напоминание, чтобы вовремя подготовить сердце, стол и зажечь свечи." },
+  notif_shabat_when: { pt:"Toda sexta, 30 min antes do acendimento das chamas", en:"Every Friday, 30 min before candle lighting", es:"Cada viernes, 30 min antes del encendido de velas", fr:"Chaque vendredi, 30 min avant l'allumage des bougies", de:"Jeden Freitag, 30 Min. vor dem Kerzenzünden", he:"בְּכָל יוֹם שִׁשִּׁי, 30 דַּקּוֹת לִפְנֵי הַדְלָקַת הַנֵּרוֹת", ru:"Каждую пятницу, за 30 мин до зажигания свечей" },
+  notif_shabat_detail: { pt:"O aviso traz o horário das chamas na sua região, para preparar a mesa e o coração.", en:"The alert shows the candle-lighting time for your area, so you can prepare the table and your heart.", es:"El aviso trae la hora de las velas en tu región, para preparar la mesa y el corazón.", fr:"L'alerte indique l'heure des bougies dans votre région, pour préparer la table et le cœur.", de:"Die Meldung nennt die Kerzenzeit Ihrer Region, damit Sie Tisch und Herz vorbereiten können.", he:"ההתראה כוללת את שעת הדלקת הנרות באזורך, כדי להתכונן.", ru:"В уведомлении указано время зажигания свечей в вашем регионе — чтобы подготовить стол и сердце." },
   notif_shabat_verse:   { pt:"Êxodo 20:8 — Lembra do dia do Shabat para santificá-lo.", en:"Exodus 20:8 — Remember the Sabbath day, to keep it holy.", es:"Éxodo 20:8 — Acuérdate del día de reposo para santificarlo.", fr:"Exode 20:8 — Souviens-toi du jour du repos, pour le sanctifier.", de:"2. Mose 20:8 — Gedenke des Sabbattags, dass du ihn heiligest.", he:"שְׁמוֹת כ:ח — זָכוֹר אֶת יוֹם הַשַּׁבָּת לְקַדְּשׁוֹ.", ru:"Исход 20:8 — Помни день субботний, чтобы святить его." },
 
+  notif_havdala_label: { pt:"Havdalá", en:"Havdalah", es:"Havdalá", fr:"Havdalah", de:"Hawdalah", he:"הַבְדָּלָה", ru:"Гавдала" },
+  notif_havdala_when: { pt:"Todo sábado, 30 min antes da Havdalá", en:"Every Saturday, 30 min before Havdalah", es:"Cada sábado, 30 min antes de la Havdalá", fr:"Chaque samedi, 30 min avant la Havdalah", de:"Jeden Samstag, 30 Min. vor der Hawdalah", he:"בְּכָל שַׁבָּת, 30 דַּקּוֹת לִפְנֵי הַהַבְדָּלָה", ru:"Каждую субботу, за 30 мин до Гавдалы" },
+  notif_havdala_detail: { pt:"Aviso com o horário do fim do Shabat, para preparar o vinho, as especiarias e a chama trançada.", en:"An alert with the time Shabbat ends, to prepare the wine, spices and braided candle.", es:"Aviso con la hora del fin del Shabat, para preparar el vino, las especias y la vela trenzada.", fr:"Alerte avec l'heure de fin du Chabbat, pour préparer le vin, les épices et la bougie tressée.", de:"Meldung mit dem Ende des Schabbat, um Wein, Gewürze und die geflochtene Kerze vorzubereiten.", he:"התראה עם שעת צאת השבת, כדי להכין יין, בשמים ונר קלוע.", ru:"Уведомление о времени окончания Шабата — чтобы подготовить вино, пряности и плетёную свечу." },
+  notif_havdala_verse: { pt:"Levítico 10:10 — Para fazerdes diferença entre o santo e o profano.", en:"Leviticus 10:10 — To distinguish between the holy and the common.", es:"Levítico 10:10 — Para poder discernir entre lo santo y lo profano.", fr:"Lévitique 10:10 — Pour distinguer ce qui est saint de ce qui est profane.", de:"3. Mose 10,10 — Um zu unterscheiden zwischen heilig und unheilig.", he:"וַיִּקְרָא י׳:י׳ — וּלְהַבְדִּיל בֵּין הַקֹּדֶשׁ וּבֵין הַחֹל.", ru:"Левит 10:10 — Чтобы различать между святым и несвятым." },
   notif_feasts_label:   { pt:"Festas Bíblicas", en:"Biblical Feasts", es:"Fiestas Bíblicas", fr:"Fêtes Bibliques", de:"Biblische Feste", he:"מוֹעֲדִים", ru:"Библейские праздники" },
-  notif_feasts_when:    { pt:"3 dias antes de cada Moed (festa bíblica)", en:"3 days before each Moed (biblical feast)", es:"3 días antes de cada Moed (fiesta bíblica)", fr:"3 jours avant chaque Moed (fête biblique)", de:"3 Tage vor jedem Moed (biblisches Fest)", he:"3 יָמִים לִפְנֵי כָּל מוֹעֵד", ru:"За 3 дня до каждого Моэда (библейского праздника)" },
-  notif_feasts_detail:  { pt:"Alertas para Pessach, Shavuot, Rosh Hashaná, Yom Kippur, Sukkot, Chanukah e Purim.", en:"Alerts for Passover, Shavuot, Rosh Hashanah, Yom Kippur, Sukkot, Chanukah and Purim.", es:"Alertas para Pesaj, Shavuot, Rosh Hashaná, Yom Kipur, Sucot, Janucá y Purim.", fr:"Alertes pour Pessah, Chavouot, Roch Hachana, Yom Kippour, Souccot, Hanoucca et Pourim.", de:"Erinnerungen für Pessach, Schawuot, Rosch Haschana, Jom Kippur, Sukkot, Chanukka und Purim.", he:"הַתְרָאוֹת לְפֶסַח, שָׁבוּעוֹת, רֹאשׁ הַשָּׁנָה, יוֹם כִּפּוּר, סֻכּוֹת, חֲנֻכָּה וּפוּרִים.", ru:"Напоминания о Песахе, Шавуоте, Рош ха-Шана, Йом Кипур, Суккот, Ханука и Пурим." },
+  notif_feasts_when: { pt:"7 dias, 3 dias e na véspera de cada festa", en:"7 days, 3 days and the eve of each feast", es:"7 días, 3 días y la víspera de cada fiesta", fr:"7 jours, 3 jours et la veille de chaque fête", de:"7 Tage, 3 Tage und am Vorabend jedes Festes", he:"7 ימים, 3 ימים וערב כל חג", ru:"За 7 дней, за 3 дня и накануне каждого праздника" },
+  notif_feasts_detail: { pt:"Pessach, Shavuot, Yom Teruah, Yom Kippur, Sukkot, Chanukah, Purim e outras, sempre com antecedência.", en:"Passover, Shavuot, Yom Teruah, Yom Kippur, Sukkot, Hanukkah, Purim and more, always in advance.", es:"Pésaj, Shavuot, Yom Teruá, Yom Kipur, Sucot, Janucá, Purim y otras, siempre con anticipación.", fr:"Pessah, Chavouot, Yom Térouah, Yom Kippour, Souccot, Hanoucca, Pourim et d'autres, toujours à l'avance.", de:"Pessach, Schawuot, Jom Teruah, Jom Kippur, Sukkot, Chanukka, Purim und mehr, immer rechtzeitig.", he:"פסח, שבועות, יום תרועה, יום כיפור, סוכות, חנוכה, פורים ועוד, תמיד מראש.", ru:"Пасха, Шавуот, Йом-Труа, Йом-Кипур, Суккот, Ханука, Пурим и другие — всегда заранее." },
   notif_feasts_verse:   { pt:"Levítico 23:2 — As festas do Senhor são convocações sagradas.", en:"Leviticus 23:2 — The feasts of the LORD are holy convocations.", es:"Levítico 23:2 — Las fiestas del Señor son santas convocaciones.", fr:"Lévitique 23:2 — Les fêtes de l'Éternel sont de saintes convocations.", de:"3. Mose 23:2 — Die Feste des HERRN sind heilige Versammlungen.", he:"וַיִּקְרָא כג:ב — מוֹעֲדֵי ה' מִקְרָאֵי קֹדֶשׁ.", ru:"Левит 23:2 — Праздники Господни — священные собрания." },
 
   notif_parasha_label:  { pt:"Parashat HaShavua", en:"Parashat HaShavua", es:"Parashat HaShavua", fr:"Parashat HaShavua", de:"Parashat HaShavua", he:"פָּרָשַׁת הַשָּׁבוּעַ", ru:"Парашат ха-Шавуа" },
-  notif_parasha_when:   { pt:"Toda sexta-feira de manhã", en:"Every Friday morning", es:"Cada viernes por la mañana", fr:"Chaque vendredi matin", de:"Jeden Freitagmorgen", he:"כָּל בֹּקֶר יוֹם שִׁישִׁי", ru:"Каждое утро пятницы" },
-  notif_parasha_detail: { pt:"O nome, a referência e o tema da porção semanal da Torá antes do Shabat.", en:"The name, reference and theme of the weekly Torah portion before Shabbat.", es:"El nombre, referencia y tema de la porción semanal de la Torá antes del Shabat.", fr:"Le nom, la référence et le thème de la portion hebdomadaire de la Torah avant Chabbat.", de:"Name, Referenz und Thema des wöchentlichen Toraabschnitts vor dem Schabbat.", he:"הַשֵּׁם, הַמַּרְאֶה מָקוֹם וְהַנּוֹשֵׂא שֶׁל הַפָּרָשָׁה הַשְּׁבוּעִית לִפְנֵי הַשַּׁבָּת.", ru:"Название, отрывок и тема недельной главы Торы перед Шаббатом." },
+  notif_parasha_when: { pt:"Todos os dias, às 18h30", en:"Every day at 6:30 PM", es:"Todos los días, a las 18:30", fr:"Tous les jours à 18h30", de:"Täglich um 18:30 Uhr", he:"בְּכָל יוֹם בְּשָׁעָה 18:30", ru:"Каждый день в 18:30" },
+  notif_parasha_detail: { pt:"A parashá da semana e a leitura (aliá) do dia hebraico que acaba de começar.", en:"The weekly parasha and the reading (aliyah) of the Hebrew day that has just begun.", es:"La parashá de la semana y la lectura (aliá) del día hebreo que acaba de comenzar.", fr:"La paracha de la semaine et la lecture (alyah) du jour hébraïque qui vient de commencer.", de:"Die Wochenparascha und die Lesung (Alija) des gerade begonnenen hebräischen Tages.", he:"פרשת השבוע והעלייה של היום העברי שהתחיל זה עתה.", ru:"Недельная глава и чтение (алия) только что начавшегося еврейского дня." },
   notif_parasha_verse:  { pt:"Deuteronômio 17:19 — Leia nela todos os dias da sua vida.", en:"Deuteronomy 17:19 — Read it all the days of his life.", es:"Deuteronomio 17:19 — Leerá en él todos los días de su vida.", fr:"Deutéronome 17:19 — Il y lira tous les jours de sa vie.", de:"5. Mose 17:19 — Er soll darin lesen alle Tage seines Lebens.", he:"דְּבָרִים יז:יט — וְקָרָא בוֹ כָּל יְמֵי חַיָּיו.", ru:"Второзаконие 17:19 — Пусть читает его во все дни жизни своей." },
 
   notif_rosh_label:     { pt:"Rosh Chodesh", en:"Rosh Chodesh", es:"Rosh Chodesh", fr:"Rosh Chodesh", de:"Rosch Chodesch", he:"רֹאשׁ חֹדֶשׁ", ru:"Рош Ходеш" },
-  notif_rosh_when:      { pt:"No início de cada mês hebraico (Lua Nova)", en:"At the start of each Hebrew month (New Moon)", es:"Al inicio de cada mes hebreo (Luna Nueva)", fr:"Au début de chaque mois hébraïque (Nouvelle Lune)", de:"Zu Beginn jedes hebräischen Monats (Neumond)", he:"בִּתְחִלַּת כָּל חֹדֶשׁ עִבְרִי", ru:"В начале каждого еврейского месяца (Новолуние)" },
-  notif_rosh_detail:    { pt:"Seja alertado no início de cada mês — tempo de renovação espiritual e bênção.", en:"Be alerted at the start of each month — a time of spiritual renewal and blessing.", es:"Sé alertado al inicio de cada mes — tiempo de renovación espiritual y bendición.", fr:"Soyez alerté au début de chaque mois — un temps de renouveau spirituel et de bénédiction.", de:"Werde zu Beginn jedes Monats benachrichtigt — eine Zeit geistlicher Erneuerung und des Segens.", he:"קַבֵּל הַתְרָאָה בִּתְחִלַּת כָּל חֹדֶשׁ — זְמַן הִתְחַדְּשׁוּת רוּחָנִית וּבְרָכָה.", ru:"Получайте напоминание в начале каждого месяца — время духовного обновления и благословения." },
+  notif_rosh_when: { pt:"Na véspera de cada mês hebraico (Lua Nova)", en:"On the eve of each Hebrew month (New Moon)", es:"En la víspera de cada mes hebreo (Luna Nueva)", fr:"La veille de chaque mois hébraïque (nouvelle lune)", de:"Am Vorabend jedes hebräischen Monats (Neumond)", he:"בערב כל חודש עברי (מולד)", ru:"Накануне каждого еврейского месяца (новолуние)" },
+  notif_rosh_detail: { pt:"Aviso de que o novo mês começa ao pôr do sol, tempo de renovação espiritual e bênção.", en:"A notice that the new month begins at sunset — a time of spiritual renewal and blessing.", es:"Aviso de que el nuevo mes comienza al atardecer: tiempo de renovación espiritual y bendición.", fr:"Avis que le nouveau mois commence au coucher du soleil, temps de renouveau spirituel et de bénédiction.", de:"Hinweis, dass der neue Monat bei Sonnenuntergang beginnt — Zeit geistlicher Erneuerung und Segen.", he:"הודעה שהחודש החדש מתחיל בשקיעה — זמן של התחדשות רוחנית וברכה.", ru:"Уведомление, что новый месяц начинается на закате — время духовного обновления и благословения." },
   notif_rosh_verse:     { pt:"Números 28:11 — No início de cada mês, ofertai ao Senhor.", en:"Numbers 28:11 — At the beginnings of your months, offer to the LORD.", es:"Números 28:11 — En los principios de vuestros meses, ofreceréis al Señor.", fr:"Nombres 28:11 — Au commencement de vos mois, vous offrirez à l'Éternel.", de:"4. Mose 28:11 — Am Anfang eurer Monate sollt ihr dem HERRN darbringen.", he:"בְּמִדְבַּר כח:יא — וּבְרָאשֵׁי חָדְשֵׁיכֶם תַּקְרִיבוּ לַה'.", ru:"Числа 28:11 — В новомесячия ваши приносите Господу." },
 
   sentBadge:         { pt:"Enviada!", en:"Sent!", es:"¡Enviada!", fr:"Envoyée!", de:"Gesendet!", he:"נִשְׁלַח!", ru:"Отправлено!" },
@@ -2860,7 +2982,7 @@ const BOOK_COLORS = {
   Bamidbar:  { bg: "rgba(167,139,250,0.10)", border: "rgba(167,139,250,0.30)", label: "#a78bfa" },
   Devarim:   { bg: "rgba(251,191,36,0.10)",  border: "rgba(251,191,36,0.30)",  label: "#fbbf24" },
 };
-const BOOK_EMOJI = { Bereshit: "🌱", Shemot: "🔥", Vayikra: "🕯️", Bamidbar: "🏕️", Devarim: "📜" };
+const BOOK_EMOJI = { Bereshit: "🌱", Shemot: "🔥", Vayikra: "🪔", Bamidbar: "🏕️", Devarim: "📜" };
 
 function fmtDate(str) {
   if (!str) return "";
@@ -3006,7 +3128,7 @@ function ParashaPage({ lang = "pt" }) {
             {/* Next shabat countdown */}
             <div style={{ background:ink(0.5), borderRadius:10, padding:"10px 14px",
               fontSize:12, color:S.textMuted, display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
-              <span>🕯️</span>
+              <ClayLamp size={20} glow={false} />
               <span>{t("nextShabatCountdown")} <strong style={{color:S.gold}}>{nextShabatStr}</strong></span>
               <span style={{ color:S.goldBorder }}>•</span>
               <span>{t("nextReading")} <strong style={{color:S.text}}>{nextP?.name}</strong> ({nextP?.ref})</span>
@@ -3353,10 +3475,10 @@ const SHABAT_TEACHINGS = [
 
 const SHABAT_PRACTICES = [
   {
-    icon: "🕯️",
-    title: { pt:"Acender as velas", en:"Lighting the Candles", es:"Encender las Velas", fr:"Allumer les Bougies", de:"Kerzen anzünden", he:"הַדְלָקַת נֵרוֹת", ru:"Зажигание свечей" },
+    icon: "🪔",
+    title: { pt:"Acender as chamas", en:"Lighting the Candles", es:"Encender las Velas", fr:"Allumer les Bougies", de:"Kerzen anzünden", he:"הַדְלָקַת נֵרוֹת", ru:"Зажигание свечей" },
     desc: {
-      pt:"Ao pôr do sol da sexta-feira, duas velas são acesas marcando a entrada do Shabat. A mulher cobre os olhos e recita a bênção: Baruch Atah Adonai, Eloheinu Melech haolam, asher kidshanu bemitzvotav vetzivanu lehadlik ner shel Shabat.",
+      pt:"Ao pôr do sol da sexta-feira, duas chamas são acesas marcando a entrada do Shabat. A mulher cobre os olhos e recita a bênção: Baruch Atah Adonai, Eloheinu Melech haolam, asher kidshanu bemitzvotav vetzivanu lehadlik ner shel Shabat.",
       en:"At sunset on Friday, two candles are lit marking the entrance of Shabbat. The woman covers her eyes and recites the blessing: Baruch Atah Adonai, Eloheinu Melech haolam, asher kidshanu bemitzvotav vetzivanu lehadlik ner shel Shabat.",
       es:"Al atardecer del viernes, se encienden dos velas marcando la entrada del Shabat. La mujer cubre sus ojos y recita la bendición: Baruch Atah Adonai, Eloheinu Melech haolam, asher kidshanu bemitzvotav vetzivanu lehadlik ner shel Shabat.",
       fr:"Au coucher du soleil vendredi, deux bougies sont allumées marquant l'entrée du Chabbat. La femme se couvre les yeux et récite la bénédiction: Baruch Atah Adonai, Eloheinu Melech haolam.",
@@ -3421,7 +3543,7 @@ const SHABAT_PRACTICES = [
     icon: "✨",
     title: { pt:"Havdalah — Separação", en:"Havdalah — Separation", es:"Havdalá — Separación", fr:"Havdalah — Séparation", de:"Hawdalah — Trennung", he:"הַבְדָּלָה", ru:"Гавдала — разделение" },
     desc: {
-      pt:"Ao aparecerem três estrelas no sábado à noite, encerra-se o Shabat com o ritual de Havdalah: vinho, especiarias aromáticas e uma vela trançada, separando o sagrado do profano.",
+      pt:"Ao aparecerem três estrelas no sábado à noite, encerra-se o Shabat com o ritual de Havdalah: vinho, especiarias aromáticas e uma chama trançada, separando o sagrado do profano.",
       en:"When three stars appear on Saturday night, Shabbat is concluded with the Havdalah ritual: wine, fragrant spices, and a braided candle, separating the sacred from the profane.",
       es:"Cuando aparecen tres estrellas el sábado por la noche, se concluye el Shabat con el ritual de Havdalá: vino, especias aromáticas y una vela trenzada, separando lo sagrado de lo profano.",
       fr:"Quand trois étoiles apparaissent samedi soir, le Chabbat se termine par le rituel de la Havdalah: vin, épices parfumées et une bougie tressée, séparant le sacré du profane.",
@@ -3476,7 +3598,7 @@ function ShabatPage({ lang = "pt" }) {
     function calc() {
       const n = new Date();
       const d = n.getDay();
-      // Usar horário real de velas se disponível, senão 18h
+      // Usar horário real das chamas se disponível, senão 18h
       let candleHour = 18, candleMin = 0;
       if (times) {
         const [ch, cm] = times.candles.split(":").map(Number);
@@ -3519,6 +3641,8 @@ function ShabatPage({ lang = "pt" }) {
     setLoading(true); setLocError("");
     geoGetCurrentPosition()
       .then(({ latitude, longitude }) => {
+        saveLocation(latitude, longitude);
+        webPushSync(loadStoredPrefs(), lang);
         calcFromCoords(latitude, longitude, t("useMyLocation"));
         setLoading(false);
       })
@@ -3531,7 +3655,7 @@ function ShabatPage({ lang = "pt" }) {
   return (
     <div style={{ maxWidth: 800, margin: "0 auto", padding: "24px 16px 100px" }}>
       <SectionTitle sub={t("shabatSectionSub")}>
-        🕯️ {t("nav_shabat")} — שַׁבָּת
+        🪔 {t("nav_shabat")} — שַׁבָּת
       </SectionTitle>
 
       {/* ── HERO: Contagem Regressiva ── */}
@@ -3556,10 +3680,10 @@ function ShabatPage({ lang = "pt" }) {
         ))}
 
         <div style={{ position: "relative" }}>
-          {/* Ícone das velas */}
-          <div style={{ fontSize: 52, marginBottom: 10,
+          {/* Lamparina de barro */}
+          <div style={{ display: "flex", justifyContent: "center", marginBottom: 10,
             filter: `drop-shadow(0 0 12px ${S.gold}88)` }}>
-            🕯️
+            <ClayLamp size={84} />
           </div>
 
           {isShabatNow ? (
@@ -3634,7 +3758,7 @@ function ShabatPage({ lang = "pt" }) {
               </div>
               <div style={{ color: S.textMuted, fontSize: 11 }}>
                 {times
-                  ? `🕯️ ${t("candleLighting")}: ${times.candles}  ✨ ${t("havdalah")}: ${times.havdalah}`
+                  ? `🪔 ${t("candleLighting")}: ${times.candles}  ✨ ${t("havdalah")}: ${times.havdalah}`
                   : t("calcLocalTimes")}
               </div>
             </div>
@@ -5562,8 +5686,10 @@ function getNotifBody(key) {
   switch (key) {
     case "shabat": {
       const days = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
-      return `Acendimento das velas em 1 hora — Shabat Shalom! (${days[new Date().getDay()]})`;
+      return `Faltam 30 minutos para o acendimento das chamas — Shabat Shalom! (${days[new Date().getDay()]})`;
     }
+    case "havdala": return "Havdalá em 30 minutos — prepare o vinho, as especiarias e a chama.";
+    case "verse": { const v = getDailyVerse(); return v ? `${v.ref} — ${v.pt}` : "Versículo do dia"; }
     case "feasts": {
       const nxt = getUpcomingFeasts(7)[0];
       return nxt
@@ -5583,7 +5709,7 @@ function getNotifBody(key) {
 }
 
 function fireTestNotif(key, label) {
-  const icons = { shabat:"🕯️", feasts:"⭐", parasha:"📖", rosh:"🌙" };
+  const icons = { shabat:"🪔", havdala:"✨", feasts:"⭐", parasha:"📜", rosh:"🌙", verse:"📖" };
   notifShow(`${icons[key] || "✡"} ${label} — Moedim 360`, getNotifBody(key), {
     tag: `moedim-test-${key}`,
   });
@@ -5635,14 +5761,44 @@ function ToggleSwitch({ on, onChange, disabled = false }) {
 
 const NOTIF_DEFS = [
   {
+    key: "verse",
+    label: "Versículo do dia",
+    heb: "פָּסוּק הַיּוֹם",
+    iconName: "book",
+    color: "#4ADE80",
+    when: "Todos os dias, às 7h",
+    detail: "Um versículo para cada dia do calendário bíblico, para começar o dia na Palavra.",
+    verse: "Salmo 119:105 — Lâmpada para os meus pés é a tua palavra.",
+  },
+  {
     key: "shabat",
-    label: "Shabat",
+    label: "Shabat — chamas",
     heb: "שַׁבָּת",
     iconName: "candle",
     color: "#D4AF37",
-    when: "Toda sexta-feira, 1h antes do pôr do sol",
-    detail: "Receba um alerta para preparar o coração, a mesa e acender as velas no tempo certo.",
+    when: "Toda sexta, 30 min antes do acendimento das chamas",
+    detail: "O aviso traz o horário exato das chamas na sua região, para preparar a mesa e o coração.",
     verse: "Êxodo 20:8 — Lembra do dia do Shabat para santificá-lo.",
+  },
+  {
+    key: "havdala",
+    label: "Havdalá",
+    heb: "הַבְדָּלָה",
+    iconName: "candle",
+    color: "#A78BFA",
+    when: "Todo sábado, 30 min antes da Havdalá",
+    detail: "Aviso com o horário do fim do Shabat, para preparar o vinho, as especiarias e a chama trançada.",
+    verse: "Levítico 10:10 — Para fazerdes diferença entre o santo e o profano.",
+  },
+  {
+    key: "parasha",
+    label: "Parashat do dia",
+    heb: "פָּרָשַׁת הַשָּׁבוּעַ",
+    iconName: "scroll",
+    color: "#6EA8FE",
+    when: "Todos os dias, às 18h30",
+    detail: "A parashá da semana e a leitura (aliá) do dia hebraico que acaba de começar.",
+    verse: "Deuteronômio 17:19 — Leia nela todos os dias da sua vida.",
   },
   {
     key: "feasts",
@@ -5650,19 +5806,9 @@ const NOTIF_DEFS = [
     heb: "מוֹעֲדִים",
     iconName: "star",
     color: "#F2A03D",
-    when: "3 dias antes de cada Moed (festa bíblica)",
-    detail: "Alertas para Pessach, Shavuot, Rosh Hashaná, Yom Kippur, Sukkot, Chanukah e Purim.",
+    when: "7 dias, 3 dias e na véspera de cada festa",
+    detail: "Pessach, Shavuot, Yom Teruah, Yom Kippur, Sukkot, Chanukah, Purim e outras, sempre com antecedência.",
     verse: "Levítico 23:2 — As festas do Senhor são convocações sagradas.",
-  },
-  {
-    key: "parasha",
-    label: "Parashat HaShavua",
-    heb: "פָּרָשַׁת הַשָּׁבוּעַ",
-    iconName: "scroll",
-    color: "#6EA8FE",
-    when: "Toda sexta-feira de manhã",
-    detail: "O nome, a referência e o tema da porção semanal da Torá antes do Shabat.",
-    verse: "Deuteronômio 17:19 — Leia nela todos os dias da sua vida.",
   },
   {
     key: "rosh",
@@ -5670,8 +5816,8 @@ const NOTIF_DEFS = [
     heb: "רֹאשׁ חֹדֶשׁ",
     iconName: "moon",
     color: "#A78BFA",
-    when: "No início de cada mês hebraico (Lua Nova)",
-    detail: "Seja alertado no início de cada mês — tempo de renovação espiritual e bênção.",
+    when: "Na véspera de cada mês hebraico (Lua Nova)",
+    detail: "Aviso de que o novo mês começa ao pôr do sol, tempo de renovação espiritual e bênção.",
     verse: "Números 28:11 — No início de cada mês, ofertai ao Senhor.",
   },
 ];
@@ -5705,7 +5851,7 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
   useEffect(() => {
     try {
       const stored = localStorage.getItem("moedin_notif");
-      if (stored) setNotifPrefs(JSON.parse(stored));
+      if (stored) setNotifPrefs(prev => ({ ...prev, ...JSON.parse(stored) }));
     } catch(_) {}
   }, []);
 
@@ -5724,7 +5870,7 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
       scheduleRecurringNotifications(notifPrefs, lang);
       notifShow(
         "✡ Moedim 360 ativado!",
-        "Você receberá alertas de Shabat, Festas, Parashah e Rosh Chodesh.",
+        "Você receberá o versículo do dia e avisos de Shabat, Havdalá, Parashá, Festas e Rosh Chodesh.",
         { delayMs: 600, tag: "moedin-welcome" }
       );
     }
@@ -5732,6 +5878,9 @@ function SettingsPage({ theme, setTheme, notifPrefs, setNotifPrefs, lang, setLan
 
   function toggle(key) {
     if (!permGranted) return;
+    if ((key === "shabat" || key === "havdala") && !notifPrefs[key] && webPushSupported() && !getSavedLocation()) {
+      geoGetCurrentPosition().then(({ latitude, longitude }) => { saveLocation(latitude, longitude); webPushSync(loadStoredPrefs(), lang); }).catch(() => {});
+    }
     setNotifPrefs(prev => {
       const next = { ...prev, [key]: !prev[key] };
       try { localStorage.setItem("moedin_notif", JSON.stringify(next)); } catch(_) {}
@@ -6661,9 +6810,7 @@ export default function App() {
   const [lang,        setLang]        = useState(() => {
     try { return localStorage.getItem("moedin_lang") || "pt"; } catch(_) { return "pt"; }
   });
-  const [notifPrefs,  setNotifPrefs]  = useState({
-    shabat: true, feasts: true, parasha: true, rosh: false, verse: false,
-  });
+  const [notifPrefs,  setNotifPrefs]  = useState(loadInitialNotifPrefs);
 
   // Navegar sempre leva ao topo da página (inclusive ao tocar na mesma aba)
   const goTab = useCallback((id) => {
