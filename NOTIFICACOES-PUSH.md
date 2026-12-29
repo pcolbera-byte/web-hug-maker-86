@@ -11,7 +11,7 @@ O site envia notificações mesmo com o navegador fechado. Elas funcionam assim:
 | Tipo | Quando |
 |---|---|
 | Versículo do dia | Todo dia, 7h (pela data hebraica) |
-| Shabat — velas | Sexta, 30 min antes do acendimento (pôr do sol − 18 min) |
+| Shabat — chamas | Sexta, 30 min antes do acendimento (pôr do sol − 18 min) |
 | Havdalá | Sábado, 30 min antes (pôr do sol + 42 min) |
 | Parashá do dia | Todo dia, 18h30 (aliá do dia hebraico que começou) |
 | Festas | 7 dias, 3 dias e na véspera (9h) |

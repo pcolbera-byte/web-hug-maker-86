@@ -125,15 +125,15 @@ export function notificacoesDevidas(sub, now) {
         const velas = por - VELAS_ANTES_POR_DO_SOL * MIN;
         if (devida(velas - MIN_ANTES_VELAS * MIN)) {
           saida.push({ key: `velas:${dataStr}`, tag: "shabat", url: "/?tab=shabat",
-            title: `🕯️ Shabat em ${MIN_ANTES_VELAS} minutos`,
-            body: `Acendimento das velas às ${hhmm(velas, tz)}. Prepare a mesa e o coração. “Lembra do dia do Shabat para santificá-lo.” (Êx 20:8)` });
+            title: `🪔 Shabat em ${MIN_ANTES_VELAS} minutos`,
+            body: `Acendimento das chamas às ${hhmm(velas, tz)}. Prepare a mesa e o coração. “Lembra do dia do Shabat para santificá-lo.” (Êx 20:8)` });
         }
       } else if (dow === 6 && p.havdala) {
         const hav = por + HAVDALA_DEPOIS_POR_DO_SOL * MIN;
         if (devida(hav - MIN_ANTES_HAVDALA * MIN)) {
           saida.push({ key: `havdala:${dataStr}`, tag: "havdala", url: "/?tab=shabat",
             title: `✨ Havdalá em ${MIN_ANTES_HAVDALA} minutos`,
-            body: `O Shabat termina às ${hhmm(hav, tz)}. Prepare o vinho, as especiarias e a vela trançada.` });
+            body: `O Shabat termina às ${hhmm(hav, tz)}. Prepare o vinho, as especiarias e a chama trançada.` });
         }
       }
     }

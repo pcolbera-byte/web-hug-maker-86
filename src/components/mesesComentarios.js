@@ -54,7 +54,7 @@ export const MONTH_INFO = [
   season:"Luz na escuridão e confiança",
   meaning:"Kislev é o mês dos dias mais curtos no hemisfério norte e de Chanukah, a Festa da Dedicação. Dormir é entregar-se: o sono simboliza confiar que Deus governa enquanto descansamos.",
   base:"O sono é a base vivente de Kislev: repousar na confiança de que “o Senhor sustenta todos os que caem” (Sl 145:14, onde aparece o Samech).",
-  yeshua:"Yeshua esteve no Templo na Festa da Dedicação (Jo 10:22-23) e declarou: “Eu sou a luz do mundo” (Jo 8:12). O shamash, a vela que acende as outras, lembra Aquele que ilumina todo homem (Jo 1:9). A luz resplandece nas trevas, e as trevas não prevalecem contra ela (Jo 1:5).",
+  yeshua:"Yeshua esteve no Templo na Festa da Dedicação (Jo 10:22-23) e declarou: “Eu sou a luz do mundo” (Jo 8:12). O shamash, a chama que acende as outras, lembra Aquele que ilumina todo homem (Jo 1:9). A luz resplandece nas trevas, e as trevas não prevalecem contra ela (Jo 1:5).",
   ref:"Sl 145:14; Jo 10:22-23; Jo 8:12; Jo 1:5" },
 { letter:"ע", letterName:"Ayin", letterMeaning:"“Olho” e “fonte”", sense:"A ira",
   season:"Justiça, vigilância e fonte de vida",

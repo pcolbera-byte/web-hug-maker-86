@@ -6,7 +6,7 @@ export const LEARN_TOPICS = [
       "No calendário bíblico o dia vai de um pôr do sol ao outro. A Escritura diz: “houve tarde e manhã, o primeiro dia” (Gn 1:5), e sobre o Shabat: “de tarde a tarde celebrareis o vosso Shabat” (Lv 23:32).",
       "Por isso o Shabat começa na sexta-feira ao pôr do sol e termina no sábado ao pôr do sol. No app, o dia hebraico muda às 18h, para acompanhar esse ritmo.",
     ], ref: "Gn 1:5; Lv 23:32" },
-  { id: "shabat", icon: "🕯️", title: "O Shabat",
+  { id: "shabat", icon: "🪔", title: "O Shabat",
     body: [
       "O Shabat é o sétimo dia da semana, de descanso e santificação. Deus descansou no sétimo dia da criação e o abençoou (Gn 2:2-3). Os Dez Mandamentos pedem: “lembra-te do dia de Shabat para o santificar” (Êx 20:8).",
       "Levítico 23 abre a lista dos tempos determinados com o Shabat: ele é o primeiro dos moedim e acontece toda semana.",
