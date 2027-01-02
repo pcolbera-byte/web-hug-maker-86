@@ -14,7 +14,8 @@ export const HORA_AVISOS = [9, 0]; // festas e Rosh Chodesh
 export const MIN_ANTES_VELAS = 30;   // avisa 30 min antes do acendimento
 export const MIN_ANTES_HAVDALA = 30; // avisa 30 min antes da Havdalá
 const VELAS_ANTES_POR_DO_SOL = 18;   // igual ao app
-const HAVDALA_DEPOIS_POR_DO_SOL = 42; // igual ao app
+const HAVDALA_DEPOIS_POR_DO_SOL = 42; // só se o cálculo astronômico falhar (latitudes extremas)
+const HAVDALA_ANGULO = 8.5; // Havdalá real: Sol 8,5° abaixo do horizonte (3 estrelas), igual ao app
 
 const NOMES_PARASHA = {
   "Achrei Mot": "Acharei Mot", "Achrei Mot-Kedoshim": "Acharei Mot-Kedoshim", "Chayei Sara": "Chayei Sarah",
@@ -122,14 +123,17 @@ export function notificacoesDevidas(sub, now) {
       const z = new Zmanim(new GeoLocation(null, lat, lon, 0, tz), meioDia(hoje.y, hoje.m, hoje.d), false);
       const por = z.sunset().getTime();
       if (dow === 5 && p.shabat) {
-        const velas = por - VELAS_ANTES_POR_DO_SOL * MIN;
+        const velas = Math.floor((por - VELAS_ANTES_POR_DO_SOL * MIN) / MIN) * MIN;
         if (devida(velas - MIN_ANTES_VELAS * MIN)) {
           saida.push({ key: `velas:${dataStr}`, tag: "shabat", url: "/?tab=shabat",
             title: `🪔 Shabat em ${MIN_ANTES_VELAS} minutos`,
             body: `Acendimento das chamas às ${hhmm(velas, tz)}. Prepare a mesa e o coração. “Lembra do dia do Shabat para santificá-lo.” (Êx 20:8)` });
         }
       } else if (dow === 6 && p.havdala) {
-        const hav = por + HAVDALA_DEPOIS_POR_DO_SOL * MIN;
+        const tzeit = z.tzeit(HAVDALA_ANGULO);
+        const hav = tzeit && Number.isFinite(tzeit.getTime())
+          ? Math.ceil(tzeit.getTime() / MIN) * MIN
+          : por + HAVDALA_DEPOIS_POR_DO_SOL * MIN;
         if (devida(hav - MIN_ANTES_HAVDALA * MIN)) {
           saida.push({ key: `havdala:${dataStr}`, tag: "havdala", url: "/?tab=shabat",
             title: `✨ Havdalá em ${MIN_ANTES_HAVDALA} minutos`,
