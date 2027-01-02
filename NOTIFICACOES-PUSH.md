@@ -12,7 +12,7 @@ O site envia notificações mesmo com o navegador fechado. Elas funcionam assim:
 |---|---|
 | Versículo do dia | Todo dia, 7h (pela data hebraica) |
 | Shabat — chamas | Sexta, 30 min antes do acendimento (pôr do sol − 18 min) |
-| Havdalá | Sábado, 30 min antes (pôr do sol + 42 min) |
+| Havdalá | Sábado, 30 min antes da Havdalá real (Sol 8,5° abaixo do horizonte, "3 estrelas") |
 | Parashá do dia | Todo dia, 18h30 (aliá do dia hebraico que começou) |
 | Festas | 7 dias, 3 dias e na véspera (9h) |
 | Rosh Chodesh | Na véspera (9h) |
