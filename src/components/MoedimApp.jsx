@@ -6790,6 +6790,12 @@ function TribesPage({ lang = "pt" }) {
 
 // ─── APP ──────────────────────────────────────────────────────────────────────
 
+// Muda às 18h (dia hebraico) e à meia-noite (dia civil).
+function dayKeyNow() {
+  const h = getHebrewCivilDate(), c = new Date();
+  return `${h.getFullYear()}-${h.getMonth()}-${h.getDate()}/${c.getDate()}`;
+}
+
 export default function App() {
   const [activeTab,   setActiveTab]   = useState(() => {
     // Link direto: ?tab=converter, ?tab=feasts, ?tab=parasha ...
@@ -6843,6 +6849,29 @@ export default function App() {
     return () => { cancelled = true; };
   }, [notifPrefs, lang]);
 
+  // O dia hebraico vira às 18h e o civil à meia-noite. As páginas calculam a data ao abrir;
+  // se o app ficar aberto (ou em segundo plano) ao cruzar esses horários, refaz as telas.
+  const [hebDayKey, setHebDayKey] = useState(() => {
+    return dayKeyNow();
+  });
+  useEffect(() => {
+    const check = () => {
+      const k = dayKeyNow();
+      setHebDayKey(prev => (prev === k ? prev : k));
+    };
+    const id = setInterval(check, 30000);
+    const onVis = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", check);
+    window.addEventListener("pageshow", check);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("pageshow", check);
+    };
+  }, []);
+
   const pages = {
     home:        <HomePage        lang={lang} go={goTab} />,
     explore:     <ExplorePage     lang={lang} go={goTab} />,
@@ -6872,7 +6901,7 @@ export default function App() {
       </div>
 
       {/* Page content */}
-      <main style={{ minHeight: "70vh" }}>
+      <main key={hebDayKey} style={{ minHeight: "70vh" }}>
         {pages[activeTab]}
       </main>
 
