@@ -1517,12 +1517,28 @@ function getSunTimes(lat, lng, date) {
   return { sunrise: toHHMM(sunrise), sunset: toHHMM(sunset) };
 }
 
+// Janela real do Shabat: da acendimento das chamas (sexta, pôr do sol − 18 min)
+// até a Havdalá (sábado, pôr do sol + 42 min). Devolve o Shabat em curso ou o próximo.
+function getShabatWindow(lat, lng, now = new Date()) {
+  const mk = (fri) => {
+    const sat = new Date(fri); sat.setDate(fri.getDate() + 1);
+    const [fh, fm] = getSunTimes(lat, lng, fri).sunset.split(":").map(Number);
+    const [sh, sm] = getSunTimes(lat, lng, sat).sunset.split(":").map(Number);
+    const start = new Date(fri); start.setHours(fh, fm - 18, 0, 0);
+    const end = new Date(sat);   end.setHours(sh, sm + 42, 0, 0);
+    return { start, end };
+  };
+  const d = new Date(now); d.setHours(12, 0, 0, 0);
+  const fri = new Date(d); fri.setDate(d.getDate() - ((d.getDay() + 2) % 7)); // sexta desta semana (ou a mais recente)
+  let w = mk(fri);
+  if (now >= w.end) { fri.setDate(fri.getDate() + 7); w = mk(fri); }
+  return w;
+}
+
 function getShabatTimes(lat, lng) {
   const now = new Date();
-  const friday = new Date(now);
-  const day = now.getDay();
-  const daysUntilFriday = (5 - day + 7) % 7 || 7;
-  friday.setDate(now.getDate() + daysUntilFriday);
+  const friday = new Date(getShabatWindow(lat, lng, now).start);
+  friday.setHours(12, 0, 0, 0);
   const saturday = new Date(friday); saturday.setDate(friday.getDate() + 1);
   const fri = getSunTimes(lat, lng, friday);
   const sat = getSunTimes(lat, lng, saturday);
@@ -3558,9 +3574,14 @@ function ShabatPage({ lang = "pt" }) {
   const t = useT(lang);
   const now = new Date();
   const dayOfWeek = now.getDay();
-  const daysUntilFriday = ((5 - dayOfWeek + 7) % 7) || 7;
-  const isShabatNow = dayOfWeek === 6;
-  const isFridayNow = dayOfWeek === 5;
+  const [coords, setCoords] = useState(() => {
+    const l = getSavedLocation(); return l ? [l.lat, l.lon] : [-23.55, -46.63];
+  });
+  // O Shabat vai do acendimento das chamas (sexta) à Havdalá (sábado), não de 00:00 a 23:59.
+  const shabatWin = getShabatWindow(coords[0], coords[1], now);
+  const isShabatNow = now >= shabatWin.start && now < shabatWin.end;
+  const isFridayNow = dayOfWeek === 5 && now < shabatWin.start;
+  const daysUntilFriday = Math.max(0, Math.ceil((shabatWin.start - now) / 86400000));
 
   const [expanded,  setExpanded]  = useState(null);
   const [countdown, setCountdown] = useState("");
@@ -3597,22 +3618,9 @@ function ShabatPage({ lang = "pt" }) {
   useEffect(() => {
     function calc() {
       const n = new Date();
-      const d = n.getDay();
-      // Usar horário real das chamas se disponível, senão 18h
-      let candleHour = 18, candleMin = 0;
-      if (times) {
-        const [ch, cm] = times.candles.split(":").map(Number);
-        candleHour = ch; candleMin = cm;
-      }
-      const target = new Date(n);
-      const dToFri = ((5 - d + 7) % 7);
-      if (dToFri === 0 && (n.getHours() > candleHour || (n.getHours() === candleHour && n.getMinutes() >= candleMin))) {
-        target.setDate(n.getDate() + 7);
-      } else {
-        target.setDate(n.getDate() + dToFri);
-      }
-      target.setHours(candleHour, candleMin, 0, 0);
-      if (d === 6 && n.getHours() < 20) { setCountdown("✡"); return; }
+      const w = getShabatWindow(coords[0], coords[1], n);
+      if (n >= w.start) { setCountdown("✡"); return; } // Shabat em curso
+      const target = w.start;
       const diff = target - n;
       if (diff <= 0) { setCountdown("✡"); return; }
       const totalSec = Math.floor(diff / 1000);
@@ -3626,12 +3634,13 @@ function ShabatPage({ lang = "pt" }) {
     calc();
     const id = setInterval(calc, 1000);
     return () => clearInterval(id);
-  }, [times]);
+  }, [coords]);
 
   const todayHeb = useMemo(() => getTodayHebrew(), []);
 
   function calcFromCoords(lat, lng, label) {
     const tt = getShabatTimes(lat, lng);
+    setCoords([lat, lng]);
     setTimes({ ...tt, city: label });
     setLocError("");
     setCity(label);
@@ -6790,6 +6799,12 @@ function TribesPage({ lang = "pt" }) {
 
 // ─── APP ──────────────────────────────────────────────────────────────────────
 
+// Muda às 18h (dia hebraico) e à meia-noite (dia civil).
+function dayKeyNow() {
+  const h = getHebrewCivilDate(), c = new Date();
+  return `${h.getFullYear()}-${h.getMonth()}-${h.getDate()}/${c.getDate()}`;
+}
+
 export default function App() {
   const [activeTab,   setActiveTab]   = useState(() => {
     // Link direto: ?tab=converter, ?tab=feasts, ?tab=parasha ...
@@ -6843,6 +6858,29 @@ export default function App() {
     return () => { cancelled = true; };
   }, [notifPrefs, lang]);
 
+  // O dia hebraico vira às 18h e o civil à meia-noite. As páginas calculam a data ao abrir;
+  // se o app ficar aberto (ou em segundo plano) ao cruzar esses horários, refaz as telas.
+  const [hebDayKey, setHebDayKey] = useState(() => {
+    return dayKeyNow();
+  });
+  useEffect(() => {
+    const check = () => {
+      const k = dayKeyNow();
+      setHebDayKey(prev => (prev === k ? prev : k));
+    };
+    const id = setInterval(check, 30000);
+    const onVis = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", check);
+    window.addEventListener("pageshow", check);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("pageshow", check);
+    };
+  }, []);
+
   const pages = {
     home:        <HomePage        lang={lang} go={goTab} />,
     explore:     <ExplorePage     lang={lang} go={goTab} />,
@@ -6872,7 +6910,7 @@ export default function App() {
       </div>
 
       {/* Page content */}
-      <main style={{ minHeight: "70vh" }}>
+      <main key={hebDayKey} style={{ minHeight: "70vh" }}>
         {pages[activeTab]}
       </main>
 
